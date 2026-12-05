@@ -37,10 +37,22 @@ const API = {
     fd.append("file", file);
     return this.req("/api/recognize?meal_type=" + encodeURIComponent(mealType), { method: "POST", form: fd });
   },
+  createRecord(items, mealType) { return this.req("/api/records", { method: "POST", body: { items, meal_type: mealType || "加餐" } }); },
   records(params) { return this.req("/api/records" + (params ? "?" + params : "")); },
   updateRecord(id, body) { return this.req("/api/records/" + id, { method: "PUT", body }); },
   deleteRecord(id) { return this.req("/api/records/" + id, { method: "DELETE" }); },
   comment(id) { return this.req("/api/records/" + id + "/comment", { method: "POST" }); },
+
+  foods(q, category, limit) {
+    const p = new URLSearchParams();
+    if (q) p.set("q", q);
+    if (category) p.set("category", category);
+    if (limit) p.set("limit", limit);
+    return this.req("/api/foods?" + p.toString());
+  },
+  hotFoods(limit) { return this.req("/api/foods/hot?limit=" + (limit || 8)); },
+  foodCategories() { return this.req("/api/foods/categories"); },
+  changelogs() { return this.req("/api/changelogs"); },
 
   daily(date) { return this.req("/api/reports/daily" + (date ? "?date=" + date : "")); },
   weekly(end) { return this.req("/api/reports/weekly" + (end ? "?end=" + end : "")); },

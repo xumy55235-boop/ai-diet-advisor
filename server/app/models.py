@@ -110,3 +110,36 @@ class AiTemplate(Base):
     system_prompt = Column(Text, nullable=False)
     user_prompt = Column(Text, nullable=False)
     updated_at = Column(DateTime, server_default=func.sysdatetime())
+
+
+class FoodCatalog(Base):
+    __tablename__ = "food_catalog"
+    id = Column(BigInteger, primary_key=True)
+    name = Column(String(50), nullable=False)
+    alias = Column(String(100))
+    category = Column(String(20), nullable=False)
+    emoji = Column(String(10))
+    unit = Column(String(10), nullable=False, default="100克")
+    unit_weight = Column(Numeric(8, 1), nullable=False, default=100)
+    kcal = Column(Numeric(8, 1), nullable=False, default=0)
+    carbs = Column(Numeric(8, 1), nullable=False, default=0)
+    protein = Column(Numeric(8, 1), nullable=False, default=0)
+    fat = Column(Numeric(8, 1), nullable=False, default=0)
+    fiber = Column(Numeric(8, 1))
+    sodium = Column(Numeric(8, 1))
+    gi = Column(Integer)
+    is_hot = Column(SmallInteger, nullable=False, default=0)
+    note = Column(String(200))
+    enabled = Column(SmallInteger, nullable=False, default=1)
+    created_at = Column(DateTime, server_default=func.sysdatetime())
+
+
+class AppChangelog(Base):
+    __tablename__ = "app_changelog"
+    id = Column(BigInteger, primary_key=True)
+    version = Column(String(20), nullable=False)
+    title = Column(String(100), nullable=False)
+    type = Column(String(20), nullable=False, default="feature")
+    content = Column(Text, nullable=False)
+    is_publish = Column(SmallInteger, nullable=False, default=1)
+    created_at = Column(DateTime, server_default=func.sysdatetime())

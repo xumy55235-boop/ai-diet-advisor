@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>管理后台 · 饮食健康顾问</title>
+<link rel="stylesheet" href="admin.css" />
+</head>
+<body>
+<!-- 登录 -->
+<section id="login" class="login hidden">
+  <div class="login-card">
+    <div class="login-mascot">🥗</div>
+    <h1>管理后台</h1>
+    <p class="muted">饮食健康顾问 · 仅管理员可用</p>
+    <form id="loginForm">
+      <label>账号<input id="acc" value="admin" required /></label>
+      <label>密码<input id="pwd" type="password" required /></label>
+      <button class="btn primary block" type="submit">登录</button>
+      <p class="err" id="loginErr"></p>
+    </form>
+  </div>
+</section>
+
+<!-- 主界面 -->
+<section id="shell" class="shell hidden">
+  <aside class="side">
+    <div class="brand"><span>食</span><b>管理后台</b></div>
+    <nav>
+      <a data-v="overview" class="active">概览</a>
+      <a data-v="foods">食物热量库</a>
+      <a data-v="logs">更新记录</a>
+      <a data-v="users">用户</a>
+      <a data-v="feedbacks">反馈</a>
+      <a href="/" target="_blank">打开前台 ↗</a>
+      <a id="logout">退出登录</a>
+    </nav>
+    <div class="side-foot">v0.4.0 · 本地运行</div>
+  </aside>
+  <main class="main">
+    <header class="topbar">
+      <h2 id="title">概览</h2>
+      <div class="who"><span id="who"></span></div>
+    </header>
+    <div id="view" class="view"></div>
+  </main>
+</section>
+
+<div id="modal" class="modal hidden"><div class="modal-card" id="modalCard"></div></div>
+<div id="toast" class="toast"></div>
+
+<script src="admin.js"></script>
+</body>
+</html>

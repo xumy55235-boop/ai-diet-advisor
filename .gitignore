@@ -30,3 +30,4 @@ Thumbs.db
 # temp
 *.tmp
 _tmp_*
+.shots/

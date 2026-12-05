@@ -116,6 +116,42 @@ class RecordUpdateIn(BaseModel):
     meal_type: str | None = None
 
 
+class QuickItemIn(BaseModel):
+    name: str
+    portion: float = 100
+    unit: str = "克"
+    calories: float = 0
+    carbs: float = 0
+    protein: float = 0
+    fat: float = 0
+
+
+class RecordCreateIn(BaseModel):
+    items: list[QuickItemIn]
+    meal_type: str = "加餐"
+
+
+@router.post("/records")
+def create_record(body: RecordCreateIn, user: dict = Depends(current_user),
+                  db: Session = Depends(get_db)):
+    """手动录入（热量库点选 / 自定义），不依赖图片。"""
+    if not body.items:
+        raise HTTPException(status_code=400, detail="至少添加一项食物")
+    items = [it.model_dump() for it in body.items]
+    t = _sum(items)
+    rec = FoodRecord(
+        user_id=user["id"], image_path=None, ai_raw=None,
+        items_json=json.dumps(items, ensure_ascii=False),
+        total_calories=t["calories"], total_carbs=t["carbs"],
+        total_protein=t["protein"], total_fat=t["fat"],
+        meal_type=body.meal_type or "加餐", record_time=dt.datetime.now(),
+    )
+    db.add(rec)
+    db.commit()
+    db.refresh(rec)
+    return {"code": 0, "message": "已记录", "data": _record_dict(rec, False)}
+
+
 @router.get("/records")
 def list_records(date: str | None = None, start: str | None = None, end: str | None = None,
                  user: dict = Depends(current_user), db: Session = Depends(get_db)):

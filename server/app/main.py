@@ -6,9 +6,9 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import ai, config
-from .routers import auth, chat, misc, records, reports
+from .routers import admin, auth, chat, foods, misc, records, reports
 
-app = FastAPI(title="AI 饮食识别与日常健康顾问", version="0.3.0")
+app = FastAPI(title="AI 饮食识别与日常健康顾问", version="0.4.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -45,6 +45,8 @@ app.include_router(records.router)
 app.include_router(reports.router)
 app.include_router(chat.router)
 app.include_router(misc.router)
+app.include_router(foods.router)
+app.include_router(admin.router)
 
 app.mount("/uploads", StaticFiles(directory=str(config.UPLOAD_DIR)), name="uploads")
 

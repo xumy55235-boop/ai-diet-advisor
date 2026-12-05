@@ -1,6 +1,6 @@
 # AI 饮食识别与日常健康顾问
 
-按《项目开发蓝图》推进的本地全栈实现。当前完成 **M1（骨架 + 登录 + 库表）** 与 **M2（拍照识别 + 记录 + 单餐评语 + 日报/周报 + 健康咨询）**，并提供可直接使用的网页预览（同一套 API 后续可被 Flutter 客户端复用）。
+按《项目开发蓝图》推进的本地全栈实现。已完成 **M1（骨架 + 登录 + 库表）**、**M2（拍照识别 + 记录 + 单餐评语 + 日报/周报 + 健康咨询）**，并迭代到 **v0.4.0**：卡通化界面、内置食物热量库、图片卡通化、管理后台与更新记录双写。
 
 ## 一、现在能跑什么
 
@@ -27,9 +27,12 @@ ai-diet-advisor/
 │  │  └─ routers/           auth / records / reports / chat / misc
 │  ├─ sql/01_schema.sql     建库建表建索引
 │  ├─ sql/02_seed.sql       管理员、演示用户、标签、AI 模板
+│  ├─ sql/03_features.sql   食物热量库（65 种）+ 更新记录表
 │  ├─ uploads/              用户上传原图（按月分目录）
 │  └─ .env                  本机配置（含 Key，勿外传）
 ├─ web/                     网页预览（原生 HTML/CSS/JS，无构建）
+│  ├─ admin/                管理后台（/admin/）
+│  └─ js/cartoon.js         上传图片卡通化（Canvas 平滑 + 色阶 + 墨线）
 ├─ testdata/meal1.jpg       联调用餐食图
 └─ start_server.bat         一键启动
 ```
@@ -41,13 +44,14 @@ ai-diet-advisor/
    cd server\sql
    sqlcmd -S .\SQLEXPRESS -E -C -f 65001 -i 01_schema.sql
    sqlcmd -S .\SQLEXPRESS -E -C -f 65001 -i 02_seed.sql
+   sqlcmd -S .\SQLEXPRESS -E -C -f 65001 -i 03_features.sql
    ```
 2. 启动服务：双击 `start_server.bat`，或
    ```
    cd server
    python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
    ```
-3. 浏览器打开 http://127.0.0.1:8000/
+3. 浏览器打开 http://127.0.0.1:8000/ ，管理后台 http://127.0.0.1:8000/admin/
 
 账号：`demo / demo123`（普通用户）、`admin / admin123`（管理员）。
 
@@ -58,7 +62,7 @@ ai-diet-advisor/
 | POST | /api/auth/register · /api/auth/login | 注册 / 登录 |
 | GET·PUT | /api/profile | 档案读写 |
 | POST | /api/recognize | 上传图片识别（multipart，字段 file） |
-| GET·PUT·DELETE | /api/records | 记录列表 / 修正 / 删除 |
+| GET·POST·PUT·DELETE | /api/records | 记录列表 / 手动录入 / 修正 / 删除 |
 | POST | /api/records/{id}/comment | 生成单餐点评 |
 | GET | /api/reports/daily · /api/reports/weekly | 日报 / 周报 |
 | GET | /api/reports/weekly/summary | AI 周总结 |
@@ -67,6 +71,10 @@ ai-diet-advisor/
 | GET·POST·DELETE | /api/collects | 收藏 |
 | POST | /api/feedback | 反馈 |
 | GET | /api/tags | 标签字典 |
+| GET | /api/foods · /api/foods/hot · /api/foods/categories | 食物热量库搜索 / 热门 / 分类 |
+| GET | /api/changelogs | 更新记录（前台可见） |
+| GET·POST·PUT·DELETE | /api/admin/foods · /api/admin/changelogs | 管理后台：食物库与更新记录维护 |
+| GET | /api/admin/stats · /users · /feedbacks | 管理后台：概览、用户、反馈 |
 | GET | /api/health | 模型连通状态 |
 
 统一返回：`{ "code": 0, "message": "ok", "data": ... }`；业务错误码 1001 参数 / 1002 未登录 / 1003 权限 / 1004 不存在 / 2001 超时 / 2002 AI 异常 / 3001 服务器错误。
@@ -121,14 +129,34 @@ PATH 追加 `D:\dev\flutter\bin` 等。
 
 Windows EXE 仍缺 VS 生成工具：本机 VS Installer 引擎报“未指定的错误”（退出码 42 / 3 / 87），已尝试 bootstrapper 与 setup.exe 的静默/被动安装、ASCII 临时目录，均失败。需要修复 VS Installer 或换一台机器安装「使用 C++ 的桌面开发」工作负载。
 
-## 七、已知限制 / 下一步
+## 七、v0.4.0 新增能力
 
-- 管理后台（M6）尚未实现；当前仅有管理员角色标记。
+### 1. 内置食物热量库
+- 表 `food_catalog`，65 种常见食物（主食 / 蛋白质 / 蔬菜 / 水果 / 家常菜 / 饮品 / 零食），字段含每 100 克热量、碳水、蛋白质、脂肪、膳食纤维、钠、GI、默认份量。
+- 首页「热量速查」支持关键词搜索（名称 / 别名 / 分类）、热门快捷标签，点「加入今日」按默认份量直接落一条记录。
+- 数据参考《中国食物成分表》常见值，仅作参考；管理员可在后台增删改。
+
+### 2. 卡通化界面
+- 设计参考（全网检索后落地）：Bento Bunny 的圆润吉祥物、Yazio 的薄荷强调色与浅色舞台、Google Health / Headspace 的奶油米白底与马卡龙数据卡、Foodify 的简洁食物插画、手绘涂鸦贴纸风。
+- 具体实现：奶油米白底 `#fbf7ef` + 低透明度手绘涂鸦底纹；马卡龙纸卡（薄荷 / 奶油黄 / 蜜桃）；24px 大圆角与柔和阴影；原创「小食」碗仔吉祥物（SVG，带描边、腮红、嫩芽）；漂浮动效 9—13 秒缓动，避免生硬。
+- 双端一致：手机底部悬浮圆角 Tab，桌面前左侧栏，同一套变量。
+
+### 3. 图片卡通化（手机端同样生效）
+- `web/js/cartoon.js`：三遍盒式平滑 → 9 级色阶压缩 → 轻微提饱和与暖调 → Sobel 边缘墨线，输出「画出来」的效果；保留「原图 / 卡通」切换。
+- 纯前端 Canvas 实现，不上传额外图片、不增加接口耗时。
+
+### 4. 管理后台与更新记录双写
+- `http://127.0.0.1:8000/admin/`：概览、食物热量库维护、更新记录维护、用户列表、反馈处理。
+- 更新记录同时写入仓库 `CHANGELOG.md` 与数据库 `app_changelog`，前台「我的设置 → 更新记录」可查看。
+
+## 八、已知限制 / 下一步
+
+- 管理后台（M6）已提供基础版（食物库 / 更新记录 / 用户 / 反馈），更细的运营统计待补。
 - Flutter 客户端界面尚未迁移（只有骨架）；后端 API 已按可复用方式设计。
-- 记录编辑页暂未提供“按条修改历史记录”的入口（仅识别结果页可改）。
 - 周报暂为热量趋势 + AI 总结，营养素趋势图待补。
+- 电脑端 EXE 仍受 VS 生成工具安装失败阻塞。
 
-## 八、迭代记录
+## 九、迭代记录
 
 | 日期 | 里程碑 | 内容 |
 |---|---|---|
@@ -136,3 +164,6 @@ Windows EXE 仍缺 VS 生成工具：本机 VS Installer 引擎报“未指定�
 | 2026-12-05 | M2 | 视觉识别接通、记录落库与修正、单餐点评、日报/周报、健康咨询、收藏/反馈、双端布局 |
 | 2026-12-05 | M0-工具链 | Flutter 3.50.2 + Android SDK 36 + JDK17 安装完成；开发者模式开启；VS 安装器报错未解决 |
 | 2026-12-05 | M0-出包 | Flutter 工程迁至 `D:\dev\diet_advisor_client`，绕过中文路径与 jni/CMake 缺陷，`app-debug.apk` 构建成功 |
+| 2026-12-05 | v0.2.0 | 代码纳入 GitHub 私有仓库，建立 `.gitignore` 与 `CHANGELOG.md` |
+| 2026-12-05 | v0.3.0 | Web 管理后台（概览 / 食物库 / 更新记录 / 用户 / 反馈） |
+| 2026-12-05 | v0.4.0 | 内置 65 种食物热量库与首页速查；卡通化界面改版（奶油底 + 马卡龙纸卡 + 手绘涂鸦 + 原创吉祥物）；上传图片卡通化；历史记录可编辑；更新记录双写 |

@@ -122,7 +122,14 @@ function renderResult(rec, url, note) {
   $("#view").innerHTML = `
     <div class="card">
       <div class="rec-head">
-        <img src="${url}" alt="餐食" />
+        <div class="rec-media cartoon" id="recMedia">
+          <img id="recImg" src="${url}" alt="餐食" />
+          <canvas id="recCanvas"></canvas>
+          <div class="media-seg" id="mediaSeg">
+            <button data-t="cartoon" class="on">卡通</button>
+            <button data-t="photo">原图</button>
+          </div>
+        </div>
         <div style="flex:1;min-width:0">
           <div class="row" style="justify-content:space-between;align-items:center">
             <h3 style="margin:0">AI 识别结果</h3>
@@ -198,6 +205,7 @@ function renderResult(rec, url, note) {
     $("#tF").textContent = round(t.fat, 1);
   };
   bind();
+  setupCartoon(url);
   $$("#mealSeg button").forEach((b) => b.onclick = () => {
     $$("#mealSeg button").forEach((x) => x.classList.toggle("on", x === b));
   });
@@ -260,6 +268,7 @@ function showComment(c) {
 }
 
 /* ---------------- 首页 ---------------- */
+let foodCache = [];
 async function viewHome() {
   $("#view").innerHTML = `<div class="empty">加载中…</div>`;
   let d = null;
@@ -269,20 +278,23 @@ async function viewHome() {
   const pct = Math.min(100, Math.round(total.calories / target * 100));
   const rows = [];
   Object.entries(d?.meals || {}).forEach(([m, arr]) => arr.forEach((r) => rows.push({ ...r, meal: m })));
+  const hour = new Date().getHours();
+  const greet = hour < 10 ? "早上好" : hour < 14 ? "中午好" : hour < 18 ? "下午好" : "晚上好";
+  const nick = API.user?.nickname || "";
 
   $("#view").innerHTML = `
     <div class="hero">
       <div class="hero-main">
-        <h2>今天吃了什么？</h2>
-        <p>拍一张照片，AI 识别菜品与分量，帮你把这一餐算清楚。</p>
+        <h2>${greet}${nick ? "，" + esc(nick) : ""} 🌿</h2>
+        <p>今天也好好吃饭。拍一张照片让 AI 算清这一餐，或者直接在热量库里点一份。</p>
         <div class="hero-actions">
           <button class="btn" id="btnCam">拍照识别</button>
           <button class="btn line" id="btnPick">从相册选择</button>
         </div>
-        <div class="hero-ring"></div>
+        <svg class="hero-art" viewBox="0 0 200 200" aria-hidden="true"><use href="#ic-mascot"/></svg>
       </div>
       <div class="card ring-card">
-        <div class="ring" style="background:conic-gradient(#1c7a54 ${pct}%, #e9f1ec 0)">
+        <div class="ring" style="background:conic-gradient(#3d8a63 ${pct}%, #e8f1e8 0)">
           <div class="inner"><div class="kcal">${round(total.calories)}</div><div class="unit">/ ${target} 千卡</div></div>
         </div>
         <div class="macro">
@@ -294,29 +306,106 @@ async function viewHome() {
       </div>
     </div>
 
+    <div class="section-title"><h3>热量速查</h3><span class="muted" id="fsCount">内置常见食物</span></div>
+    <div class="card">
+      <div class="fs-input">
+        <input id="foodQ" placeholder="搜食物，如 米饭 / 鸡胸肉 / 奶茶" />
+        <button class="btn primary" id="btnFoodSearch">搜索</button>
+      </div>
+      <div class="chips" id="foodChips"></div>
+      <div class="food-list" id="foodResults"><div class="empty">输入关键词，或点上面的常见食物</div></div>
+      <div class="food-tip">热量按每 100 克可食部计，参考《中国食物成分表》常见值；点“加入今日”按默认份量记一条，可在历史记录里改分量。</div>
+    </div>
+
     <div class="section-title"><h3>快捷入口</h3></div>
     <div class="quick">
-      <a data-go="report"><b>饮食报告</b><small>今日结构 / 七日趋势</small></a>
-      <a data-go="chat"><b>健康咨询</b><small>只聊生活习惯</small></a>
-      <a data-go="history"><b>历史记录</b><small>按天回看</small></a>
+      <a data-go="report"><span class="qi">📊</span><b>饮食报告</b><small>今日结构 / 七日趋势</small></a>
+      <a data-go="chat"><span class="qi">💬</span><b>健康咨询</b><small>只聊生活习惯</small></a>
+      <a data-go="history"><span class="qi">🗓️</span><b>历史记录</b><small>按天回看与修改</small></a>
     </div>
 
     <div class="section-title"><h3>今日记录</h3><a class="muted" data-go="report">查看报告 →</a></div>
     <div class="card">
       ${rows.length ? rows.map((r) => `
         <div class="meal-row">
-          ${r.image_path ? `<img src="/${esc(r.image_path)}" alt=""/>` : ""}
+          ${r.image_path ? `<img src="/${esc(r.image_path)}" alt=""/>` : `<div class="food-emoji">🍽️</div>`}
           <div class="grow">
             <div class="name">${esc((r.items || []).map((i) => i.name).join("、") || "未命名")}</div>
             <div class="meta">${r.meal} · ${esc(r.time)} · 蛋白 ${round((r.items || []).reduce((a, i) => a + Number(i.protein || 0), 0), 1)}g</div>
           </div>
           <div class="kcal">${round(r.calories)} kcal</div>
-        </div>`).join("") : `<div class="empty">今天还没有记录，点“拍照识别”开始</div>`}
+        </div>`).join("") : `<div class="empty">今天还没有记录，点“拍照识别”或热量速查开始</div>`}
     </div>`;
 
   $("#btnCam").onclick = pickImage;
   $("#btnPick").onclick = pickImage;
   $$("#view [data-go]").forEach((a) => a.onclick = () => go(a.dataset.go));
+  initFoodSearch();
+}
+
+async function initFoodSearch() {
+  const chips = $("#foodChips"), box = $("#foodResults");
+  try {
+    const [hot, cats] = await Promise.all([API.hotFoods(10), API.foodCategories()]);
+    foodCache = hot;
+    const total = cats.reduce((a, c) => a + c.count, 0);
+    $("#fsCount").textContent = "已收录 " + total + " 种";
+    chips.innerHTML = hot.map((f) => `<button data-fid="${f.id}">${esc(f.emoji)} ${esc(f.name)}</button>`).join("");
+    $$("#foodChips button").forEach((b) => b.onclick = () => {
+      const f = foodCache.find((x) => x.id === Number(b.dataset.fid));
+      if (f) addFoodQuick(f);
+    });
+    renderFoodRows(hot.slice(0, 5));
+  } catch (e) { chips.innerHTML = ""; }
+
+  $("#btnFoodSearch").onclick = () => searchFoods($("#foodQ").value.trim());
+  $("#foodQ").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); searchFoods($("#foodQ").value.trim()); } };
+}
+
+function renderFoodRows(list) {
+  const box = $("#foodResults");
+  if (!list.length) { box.innerHTML = `<div class="empty">没找到，换个词试试（如“米饭”“鸡蛋”）</div>`; return; }
+  foodCache = list;
+  box.innerHTML = list.map((f) => {
+    const unitKcal = Math.round(f.kcal * f.unit_weight / 100);
+    return `<div class="food-row">
+      <div class="food-emoji">${esc(f.emoji)}</div>
+      <div class="grow">
+        <div class="name">${esc(f.name)}</div>
+        <div class="meta">${round(f.kcal)} kcal/100g · 一${esc(f.unit)}${round(f.unit_weight)}g ≈ ${unitKcal} kcal</div>
+      </div>
+      <button class="add" data-fid="${f.id}">加入今日</button>
+    </div>`;
+  }).join("");
+  $$("#foodResults .add").forEach((b) => b.onclick = () => {
+    const f = foodCache.find((x) => x.id === Number(b.dataset.fid));
+    if (f) addFoodQuick(f);
+  });
+}
+
+async function searchFoods(q) {
+  if (!q) { toast("输入食物名再搜"); return; }
+  try {
+    const list = await API.foods(q, "", 12);
+    renderFoodRows(list);
+  } catch (e) { toast(e.message); }
+}
+
+async function addFoodQuick(f) {
+  const grams = f.unit_weight || 100;
+  const k = grams / 100;
+  const item = {
+    name: f.name, portion: grams, unit: f.unit || "克",
+    calories: Math.round(f.kcal * k * 10) / 10,
+    carbs: Math.round(f.carbs * k * 10) / 10,
+    protein: Math.round(f.protein * k * 10) / 10,
+    fat: Math.round(f.fat * k * 10) / 10,
+  };
+  try {
+    await API.createRecord([item], guessMeal());
+    toast(`已加入今日：${f.name} ${grams}g ≈ ${Math.round(item.calories)} kcal`);
+    viewHome();
+  } catch (e) { toast(e.message); }
 }
 
 /* ---------------- 报告 ---------------- */
@@ -542,14 +631,69 @@ async function viewHistory() {
               <div class="meta">${r.meal_type || "加餐"} · ${esc((r.record_time || "").slice(11, 16))} · 蛋白 ${round(r.total.protein, 1)}g</div>
             </div>
             <div class="kcal">${round(r.total.calories)}</div>
+            <button class="btn sm ghost" data-edit="${r.id}">编辑</button>
             <button class="btn sm ghost" data-del="${r.id}">删除</button>
           </div>`).join("")}</div>`;
     }).join("");
+    $$("#view [data-edit]").forEach((b) => b.onclick = () => {
+      const rec = rows.find((x) => x.id === Number(b.dataset.edit));
+      if (rec) editRecord(rec);
+    });
     $$("#view [data-del]").forEach((b) => b.onclick = async () => {
       if (!confirm("删除这条记录？")) return;
       try { await API.deleteRecord(Number(b.dataset.del)); toast("已删除"); viewHistory(); } catch (e) { toast(e.message); }
     });
   } catch (e) { $("#view").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+
+/* ---------------- 编辑历史记录 ---------------- */
+function editRecord(rec) {
+  const items = (rec.items || []).map((it) => ({ ...it, _base: Number(it.portion) || 1 }));
+  const sheet = $("#sheet");
+  $("#sheetBody").innerHTML = `
+    <h3 style="margin:0 0 4px">修改这一餐</h3>
+    <div class="muted" style="margin-bottom:12px">${esc((rec.record_time || "").slice(0, 16))} · 改动分量后营养自动重算</div>
+    <div id="editRows">${items.map((it, i) => `
+      <div class="edit-row" style="display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px dashed var(--line)">
+        <span style="flex:1;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(it.name)}</span>
+        <input type="number" min="1" step="10" value="${round(it.portion)}" data-i="${i}"
+          style="width:86px;border:1.5px solid var(--line);border-radius:10px;padding:7px 9px;text-align:right;background:#fffdf8" />
+        <span style="width:20px;color:var(--muted);font-size:12px">g</span>
+        <span class="ek" style="width:78px;text-align:right;font-weight:700;color:var(--green-deep)">${round(it.calories)}</span>
+      </div>`).join("")}</div>
+    <div class="row" style="margin-top:16px;gap:10px">
+      <button class="btn primary" id="btnEditSave">保存修改</button>
+      <button class="btn ghost" id="btnEditCancel">取消</button>
+    </div>`;
+  sheet.classList.remove("hidden");
+
+  const recalc = () => {
+    return items.map((it, i) => {
+      const inp = $(`#editRows input[data-i="${i}"]`);
+      const p = Math.max(1, Number(inp.value) || 1);
+      const k = p / it._base;
+      it.portion = p;
+      it._base = p;
+      it.calories = round(it.calories * k, 1);
+      it.carbs = round(it.carbs * k, 1);
+      it.protein = round(it.protein * k, 1);
+      it.fat = round(it.fat * k, 1);
+      inp.closest(".edit-row").querySelector(".ek").textContent = round(it.calories);
+      const { _base, ...rest } = it;
+      return rest;
+    });
+  };
+  $$("#editRows input").forEach((inp) => inp.oninput = recalc);
+  $("#btnEditCancel").onclick = () => sheet.classList.add("hidden");
+  $("#btnEditSave").onclick = async () => {
+    const clean = recalc();
+    try {
+      await API.updateRecord(rec.id, { items: clean });
+      sheet.classList.add("hidden");
+      toast("已保存");
+      viewHistory();
+    } catch (e) { toast(e.message); }
+  };
 }
 
 /* ---------------- 收藏 ---------------- */
@@ -602,12 +746,13 @@ async function viewSettings() {
         <h3>关于与支持</h3>
         <div class="list" style="margin-top:6px">
           <a id="lnkAdmin"><span>管理后台</span><span class="muted">${u.role === "admin" ? "可进入" : "管理员账号可见"} →</span></a>
+          <a id="lnkLog"><span>更新记录</span><span class="muted">仓库与后台同步 →</span></a>
           <a id="lnkFeed"><span>意见反馈</span><span class="muted">告诉我们问题 →</span></a>
           <a id="lnkDisc"><span>免责声明</span><span class="muted">查看 →</span></a>
           <a id="lnkOut"><span style="color:#b33">退出登录</span><span></span></a>
         </div>
         <div class="muted" style="margin-top:14px;line-height:1.7">
-          版本 0.3.0（M2：拍照识别 + 记录 + 评语）<br/>
+          版本 0.4.0（卡通背景 + 内置食物热量库）<br/>
           识别与建议均由 AI 生成，标注“AI 估算，仅供参考”；<br/>
           不提供诊断、药品与剂量建议。
         </div>
@@ -631,7 +776,20 @@ async function viewSettings() {
   };
   $("#lnkAdmin").onclick = () => {
     if (u.role !== "admin") return toast("请用管理员账号登录后进入");
-    window.open("/admin", "_blank");
+    window.open("/admin/", "_blank");
+  };
+  $("#lnkLog").onclick = async () => {
+    try {
+      const rows = await API.changelogs();
+      const sheet = $("#sheet");
+      $("#sheetBody").innerHTML = `<h3 style="margin:0 0 14px">更新记录</h3>
+        <div class="timeline">${rows.map((r) => `
+          <div class="tl-item">
+            <div class="tl-head"><b>${esc(r.version)}</b><span class="pill">${esc(r.type)}</span><span class="muted">${esc(r.created_at)}</span></div>
+            <div class="tl-body">${esc(r.title)}\n${esc(r.content)}</div>
+          </div>`).join("")}</div>`;
+      sheet.classList.remove("hidden");
+    } catch (e) { toast(e.message); }
   };
   $("#lnkFeed").onclick = () => {
     const sheet = $("#sheet");
@@ -657,6 +815,27 @@ async function viewSettings() {
     sheet.classList.remove("hidden");
   };
   $("#lnkOut").onclick = () => { API.setAuth("", null); location.reload(); };
+}
+
+/* ---------------- 卡通化展示 ---------------- */
+
+function setupCartoon(url) {
+  const img = $("#recImg"), canvas = $("#recCanvas"), media = $("#recMedia");
+  if (!img || !canvas || !media) return;
+  const draw = () => {
+    try {
+      const c = cartoonize(img);
+      canvas.width = c.width; canvas.height = c.height;
+      canvas.getContext("2d").drawImage(c, 0, 0);
+    } catch (e) {
+      media.classList.remove("cartoon");
+    }
+  };
+  if (img.complete && img.naturalWidth) draw(); else img.onload = draw;
+  $$("#mediaSeg button").forEach((b) => b.onclick = () => {
+    $$("#mediaSeg button").forEach((x) => x.classList.toggle("on", x === b));
+    media.classList.toggle("cartoon", b.dataset.t === "cartoon");
+  });
 }
 
 /* ---------------- 启动 ---------------- */
