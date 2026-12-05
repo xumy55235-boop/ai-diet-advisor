@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from .. import ai
 from ..db import get_db
-from ..models import AiTemplate, FoodRecord, User
+from ..models import AiTemplate, FoodComment, FoodRecord, User
 from ..security import current_user
 from .records import _profile_text, _sum_total
 
@@ -28,6 +28,15 @@ def _day_rows(db: Session, uid: int, day: dt.date):
 def daily(date: str | None = None, user: dict = Depends(current_user), db: Session = Depends(get_db)):
     day = dt.date.fromisoformat(date) if date else dt.date.today()
     rows = _day_rows(db, user["id"], day)
+    ids = [r.id for r in rows]
+    comments = {}
+    if ids:
+        for c in db.query(FoodComment).filter(FoodComment.record_id.in_(ids)).all():
+            comments[c.record_id] = {
+                "comment": c.comment, "suggestion": c.suggestion,
+                "model": c.model,
+                "created_at": c.created_at.strftime("%Y-%m-%d %H:%M") if c.created_at else None,
+            }
     meals = {"早": [], "午": [], "晚": [], "加餐": []}
     for r in rows:
         meals.setdefault(r.meal_type or "加餐", []).append({
@@ -35,6 +44,7 @@ def daily(date: str | None = None, user: dict = Depends(current_user), db: Sessi
             "calories": float(r.total_calories or 0),
             "image_path": r.image_path,
             "items": __import__("json").loads(r.items_json or "[]"),
+            "comment": comments.get(r.id),
         })
     total = {"calories": 0.0, "carbs": 0.0, "protein": 0.0, "fat": 0.0}
     for r in rows:

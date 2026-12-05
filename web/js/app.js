@@ -257,7 +257,10 @@ function showComment(c) {
       <button class="btn ghost" id="fav">收藏这条建议</button>
     </div>`;
   sheet.classList.remove("hidden");
-  $("#keep").onclick = () => { sheet.classList.add("hidden"); go("report"); };
+  $("#keep").onclick = () => {
+    sheet.classList.add("hidden");
+    if (state.view !== "history") go("report");
+  };
   $("#fav").onclick = async () => {
     try {
       await API.addCollect({ type: "健康建议", title: "单餐点评", content: (c.comment + "\n" + (c.suggestion || "")).slice(0, 2000) });
@@ -463,10 +466,15 @@ async function renderDaily() {
                 <div class="grow"><div class="name">${r.meal} · ${esc((r.items || []).map((i) => i.name).join("、"))}</div>
                 <div class="meta">${esc(r.time)}</div></div>
                 <div class="kcal">${round(r.calories)}</div>
+                ${r.comment ? `<button class="btn sm ghost" data-dcmt="${r.id}">点评</button>` : ""}
               </div>`).join("") : `<div class="empty">今日暂无记录</div>`}
           </div>
         </div>
       </div>`;
+    $$("#repBody [data-dcmt]").forEach((b) => b.onclick = () => {
+      const r = rows.find((x) => x.id === Number(b.dataset.dcmt));
+      if (r && r.comment) showComment(r.comment);
+    });
   } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
 
@@ -631,10 +639,15 @@ async function viewHistory() {
               <div class="meta">${r.meal_type || "加餐"} · ${esc((r.record_time || "").slice(11, 16))} · 蛋白 ${round(r.total.protein, 1)}g</div>
             </div>
             <div class="kcal">${round(r.total.calories)}</div>
+            ${r.comment ? `<button class="btn sm ghost" data-cmt="${r.id}">点评</button>` : ""}
             <button class="btn sm ghost" data-edit="${r.id}">编辑</button>
             <button class="btn sm ghost" data-del="${r.id}">删除</button>
           </div>`).join("")}</div>`;
     }).join("");
+    $$("#view [data-cmt]").forEach((b) => b.onclick = () => {
+      const rec = rows.find((x) => x.id === Number(b.dataset.cmt));
+      if (rec && rec.comment) showComment(rec.comment);
+    });
     $$("#view [data-edit]").forEach((b) => b.onclick = () => {
       const rec = rows.find((x) => x.id === Number(b.dataset.edit));
       if (rec) editRecord(rec);
