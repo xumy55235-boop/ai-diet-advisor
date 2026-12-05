@@ -50,6 +50,9 @@ function enterApp() {
   $("#shell").classList.remove("hidden");
   $("#uname").textContent = API.user?.nickname || "";
   $("#avatar").textContent = (API.user?.nickname || "U").slice(0, 1);
+  const now = new Date();
+  $("#tbDate").textContent = String(now.getMonth() + 1).padStart(2, "0") + "." + String(now.getDate()).padStart(2, "0");
+  $("#tbWeek").textContent = "周" + "日一二三四五六"[now.getDay()];
   bindNav();
   const start = new URLSearchParams(location.search).get("v");
   go(["home", "report", "chat", "history", "collect", "settings"].includes(start) ? start : "home");
@@ -67,8 +70,14 @@ function bindNav() {
 function go(view) {
   state.view = view;
   $$(".side-nav a,[data-view]").forEach((a) => a.classList.toggle("active", a.dataset.view === view));
-  const titles = { home: "首页", report: "饮食报告", chat: "健康咨询", history: "历史记录", collect: "我的收藏", settings: "我的设置", me: "我的" };
-  $("#pageTitle").textContent = titles[view] || "首页";
+  const titles = {
+    home: ["首页", "OVERVIEW"], report: ["饮食报告", "REPORT"], chat: ["健康咨询", "CONSULT"],
+    history: ["历史记录", "HISTORY"], collect: ["我的收藏", "SAVED"],
+    settings: ["我的设置", "SETTINGS"], me: ["我的设置", "SETTINGS"],
+  };
+  const t = titles[view] || titles.home;
+  $("#pageTitle").textContent = t[0];
+  $("#pageKicker").textContent = t[1];
   $("#pageSub").textContent = "";
   const map = { home: viewHome, report: viewReport, chat: viewChat, history: viewHistory, collect: viewCollect, settings: viewSettings, me: viewSettings };
   (map[view] || viewHome)();
@@ -279,71 +288,161 @@ async function viewHome() {
   const total = d?.total || { calories: 0, carbs: 0, protein: 0, fat: 0 };
   const target = d?.target_kcal || 2000;
   const pct = Math.min(100, Math.round(total.calories / target * 100));
+  const share = d?.macro_share || {};
   const rows = [];
   Object.entries(d?.meals || {}).forEach(([m, arr]) => arr.forEach((r) => rows.push({ ...r, meal: m })));
   const hour = new Date().getHours();
   const greet = hour < 10 ? "早上好" : hour < 14 ? "中午好" : hour < 18 ? "下午好" : "晚上好";
   const nick = API.user?.nickname || "";
+  let tip = "蔬菜和蛋白质都还均衡，记得喝够水。";
+  if ((share.protein || 0) < 15) tip = "今天蛋白质偏低，下一餐加一掌心鸡胸肉或一块豆腐。";
+  else if (total.calories > target) tip = "今天热量已超过目标，晚饭后散步 20 分钟会舒服些。";
+  else if ((share.carbs || 0) > 60) tip = "碳水占比偏高，下一餐把主食减到半碗，多配一份绿叶菜。";
 
   $("#view").innerHTML = `
-    <div class="hero">
-      <div class="hero-main">
-        <h2>${greet}${nick ? "，" + esc(nick) : ""} 🌿</h2>
-        <p>今天也好好吃饭。拍一张照片让 AI 算清这一餐，或者直接在热量库里点一份。</p>
+    <section class="hero-panel">
+      <div class="hero-copy">
+        <div class="eyebrow">Daily Nutrition · 2026</div>
+        <h1>把每一餐，<br/>吃得<span class="mark">明白</span>一点。</h1>
+        <span class="hero-en">good food, good mood — every single day.</span>
+        <p class="hero-lead">${greet}${nick ? "，" + esc(nick) : ""}。拍一张照片，AI 识别菜品与分量；也可以在 65 种常见食物里直接点一份。</p>
         <div class="hero-actions">
-          <button class="btn" id="btnCam">拍照识别</button>
-          <button class="btn line" id="btnPick">从相册选择</button>
+          <button class="btn primary" id="btnCam">拍照识别 <i class="arrow">→</i></button>
+          <button class="btn ghost" id="btnPick">从相册选择</button>
         </div>
-        <svg class="hero-art" viewBox="0 0 200 200" aria-hidden="true"><use href="#ic-mascot"/></svg>
+        <div class="hero-meta">
+          <span class="sticker">✿ 今日建议 · 少油多菜</span>
+          <span class="hero-note">识别约 30—90 秒 · 可手动改分量</span>
+        </div>
       </div>
-      <div class="card ring-card">
-        <div class="ring" style="background:conic-gradient(#3d8a63 ${pct}%, #e8f1e8 0)">
-          <div class="inner"><div class="kcal">${round(total.calories)}</div><div class="unit">/ ${target} 千卡</div></div>
+      <div class="hero-visual">
+        <div class="plate">
+          <svg class="plate-ring-text" viewBox="0 0 200 200" aria-hidden="true">
+            <defs><path id="ringPath" d="M100,100 m-92,0 a92,92 0 1,1 184,0 a92,92 0 1,1 -184,0"/></defs>
+            <text><textPath href="#ringPath">EAT WELL · FEEL GOOD · DIET ADVISOR · EAT WELL · FEEL GOOD ·</textPath></text>
+          </svg>
+          <svg class="plate-mascot" viewBox="0 0 200 200" aria-hidden="true"><use href="#ic-mascot"/></svg>
+          <div class="plate-chip"><b>${round(total.calories)}</b><span>今日 kcal</span></div>
         </div>
-        <div class="macro">
-          <div><b>${round(total.carbs, 0)}g</b><small>碳水</small></div>
-          <div><b>${round(total.protein, 0)}g</b><small>蛋白质</small></div>
-          <div><b>${round(total.fat, 0)}g</b><small>脂肪</small></div>
-        </div>
-        <div class="muted" style="margin-top:10px">今日已记录 ${rows.length} 餐 · 目标 ${target} 千卡</div>
+        <div class="float-card fc-a" style="--r:-2deg"><b>${round(total.protein, 0)}g</b><span>蛋白质</span></div>
+        <div class="float-card fc-b" style="--r:2.4deg"><b>${pct}%</b><span>目标完成</span></div>
       </div>
+    </section>
+
+    <div class="stats-strip">
+      <div class="stat"><b data-count="${Math.round(total.calories)}">0</b><span>今日热量 kcal</span></div>
+      <div class="stat"><b data-count="${rows.length}">0</b><span>今日记录餐数</span></div>
+      <div class="stat"><b data-count="${Math.round(total.protein)}">0</b><span>蛋白质 g</span></div>
+      <div class="stat"><b id="statFoods">65</b><span>食物热量库</span></div>
     </div>
 
-    <div class="section-title"><h3>热量速查</h3><span class="muted" id="fsCount">内置常见食物</span></div>
-    <div class="card">
-      <div class="fs-input">
-        <input id="foodQ" placeholder="搜食物，如 米饭 / 鸡胸肉 / 奶茶" />
-        <button class="btn primary" id="btnFoodSearch">搜索</button>
-      </div>
-      <div class="chips" id="foodChips"></div>
-      <div class="food-list" id="foodResults"><div class="empty">输入关键词，或点上面的常见食物</div></div>
-      <div class="food-tip">热量按每 100 克可食部计，参考《中国食物成分表》常见值；点“加入今日”按默认份量记一条，可在历史记录里改分量。</div>
+    <div class="sec-head">
+      <div class="sec-index">01</div>
+      <div class="sec-title"><h3>热量速查</h3><span>CALORIE LOOKUP</span></div>
+      <div class="sec-line"></div>
+      <div class="sec-note" id="fsCount">已收录常见食物</div>
     </div>
 
-    <div class="section-title"><h3>快捷入口</h3></div>
-    <div class="quick">
-      <a data-go="report"><span class="qi">📊</span><b>饮食报告</b><small>今日结构 / 七日趋势</small></a>
-      <a data-go="chat"><span class="qi">💬</span><b>健康咨询</b><small>只聊生活习惯</small></a>
-      <a data-go="history"><span class="qi">🗓️</span><b>历史记录</b><small>按天回看与修改</small></a>
-    </div>
-
-    <div class="section-title"><h3>今日记录</h3><a class="muted" data-go="report">查看报告 →</a></div>
-    <div class="card">
-      ${rows.length ? rows.map((r) => `
-        <div class="meal-row">
-          ${r.image_path ? `<img src="/${esc(r.image_path)}" alt=""/>` : `<div class="food-emoji">🍽️</div>`}
-          <div class="grow">
-            <div class="name">${esc((r.items || []).map((i) => i.name).join("、") || "未命名")}</div>
-            <div class="meta">${r.meal} · ${esc(r.time)} · 蛋白 ${round((r.items || []).reduce((a, i) => a + Number(i.protein || 0), 0), 1)}g</div>
+    <div class="bento">
+      <div>
+        <div class="card fs-card">
+          <div class="fs-head"><h3>查一下，今天吃了多少</h3><span class="fs-count" id="fsCount2">65 FOODS</span></div>
+          <div class="fs-input">
+            <input id="foodQ" placeholder="搜食物，如 米饭 / 鸡胸肉 / 奶茶" />
+            <button class="btn primary" id="btnFoodSearch">搜索</button>
           </div>
-          <div class="kcal">${round(r.calories)} kcal</div>
-        </div>`).join("") : `<div class="empty">今天还没有记录，点“拍照识别”或热量速查开始</div>`}
+          <div class="chips" id="foodChips"></div>
+          <div class="food-list" id="foodResults"><div class="fs-empty">输入关键词，或点上面的常见食物</div></div>
+          <div class="food-tip">热量按每 100 克可食部计，参考《中国食物成分表》常见值；点“加入今日”按默认份量记一条，可在历史记录里改分量。</div>
+        </div>
+
+        <div class="sec-head" style="margin-top:30px">
+          <div class="sec-index">02</div>
+          <div class="sec-title"><h3>快捷入口</h3><span>SHORTCUTS</span></div>
+          <div class="sec-line"></div>
+        </div>
+        <div class="quick">
+          <a data-go="report"><span class="qi">📊</span><b>饮食报告</b><small>今日结构 / 七日趋势</small></a>
+          <a data-go="chat"><span class="qi">💬</span><b>健康咨询</b><small>只聊生活习惯</small></a>
+          <a data-go="history"><span class="qi">🗓️</span><b>历史记录</b><small>按天回看与修改</small></a>
+        </div>
+      </div>
+
+      <div class="stack">
+        <div class="card today-card">
+          <div class="today-head"><h3>今日记录</h3><a class="more" data-go="report">查看报告 →</a></div>
+          <div class="muted" style="font-size:10.5px;letter-spacing:.06em">${rows.length} 餐 · 目标 ${target} kcal</div>
+          <div class="today-list">
+            ${rows.length ? rows.map((r) => `
+              <div class="meal-row">
+                ${r.image_path ? `<img src="/${esc(r.image_path)}" alt=""/>` : `<div class="food-emoji">🍽️</div>`}
+                <div class="grow">
+                  <div class="name">${esc((r.items || []).map((i) => i.name).join("、") || "未命名")}</div>
+                  <div class="meta">${r.meal} · ${esc(r.time)} · 蛋白 ${round((r.items || []).reduce((a, i) => a + Number(i.protein || 0), 0), 1)}g</div>
+                </div>
+                <div class="kcal">${round(r.calories)}</div>
+              </div>`).join("") : `<div class="empty">今天还没有记录，拍照或从热量速查开始</div>`}
+          </div>
+        </div>
+        <div class="card nutri-card">
+          <div class="today-head"><h3>今日营养结构</h3><span class="more">供能占比</span></div>
+          <div class="macro-bar">
+            <span style="width:${share.carbs || 0}%;background:#9ecfae"></span>
+            <span style="width:${share.protein || 0}%;background:#83b4d8"></span>
+            <span style="width:${share.fat || 0}%;background:#e9b26b"></span>
+          </div>
+          <div class="legend">
+            <span>碳水 ${share.carbs || 0}%</span><span>蛋白质 ${share.protein || 0}%</span><span>脂肪 ${share.fat || 0}%</span>
+          </div>
+          <div class="nutri-foot">
+            <div><b>${round(total.carbs, 0)}g</b><small>碳水</small></div>
+            <div><b>${round(total.protein, 0)}g</b><small>蛋白质</small></div>
+            <div><b>${round(total.fat, 0)}g</b><small>脂肪</small></div>
+          </div>
+          <div class="nutri-remain"><span>目标 ${target} kcal</span><span>还可摄入 <b>${Math.max(0, Math.round(target - total.calories))}</b> kcal</span></div>
+        </div>
+        <div class="card tip-card">
+          <div class="tip-art"><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#ic-mascot"/></svg></div>
+          <div class="tip-body"><b>小食的今日提醒</b><p>${esc(tip)}</p></div>
+        </div>
+      </div>
     </div>`;
 
   $("#btnCam").onclick = pickImage;
   $("#btnPick").onclick = pickImage;
   $$("#view [data-go]").forEach((a) => a.onclick = () => go(a.dataset.go));
+  animateCount();
+  bindHeroParallax();
   initFoodSearch();
+}
+
+/* 桌面端轻微跟随鼠标，增加画面呼吸感 */
+function bindHeroParallax() {
+  const hero = $(".hero-panel"), visual = $(".hero-visual");
+  if (!hero || !visual || window.matchMedia("(max-width:767px)").matches) return;
+  hero.onmousemove = (e) => {
+    const r = hero.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width - 0.5;
+    const y = (e.clientY - r.top) / r.height - 0.5;
+    visual.style.transform = `translate(${(x * 9).toFixed(1)}px, ${(y * 7).toFixed(1)}px)`;
+  };
+  hero.onmouseleave = () => { visual.style.transform = ""; };
+}
+
+function animateCount() {
+  const still = document.body.classList.contains("no-anim");
+  $$("#view [data-count]").forEach((el) => {
+    const targetN = Number(el.dataset.count) || 0;
+    if (still) { el.textContent = targetN; return; }
+    if (!targetN) { el.textContent = "0"; return; }
+    const dur = 720, t0 = performance.now();
+    const step = (t) => {
+      const p = Math.min(1, (t - t0) / dur);
+      el.textContent = Math.round(targetN * (1 - Math.pow(1 - p, 3)));
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
 }
 
 async function initFoodSearch() {
@@ -352,7 +451,9 @@ async function initFoodSearch() {
     const [hot, cats] = await Promise.all([API.hotFoods(10), API.foodCategories()]);
     foodCache = hot;
     const total = cats.reduce((a, c) => a + c.count, 0);
-    $("#fsCount").textContent = "已收录 " + total + " 种";
+    if ($("#fsCount")) $("#fsCount").textContent = "已收录 " + total + " 种";
+    if ($("#fsCount2")) $("#fsCount2").textContent = total + " FOODS";
+    if ($("#statFoods")) $("#statFoods").textContent = total;
     chips.innerHTML = hot.map((f) => `<button data-fid="${f.id}">${esc(f.emoji)} ${esc(f.name)}</button>`).join("");
     $$("#foodChips button").forEach((b) => b.onclick = () => {
       const f = foodCache.find((x) => x.id === Number(b.dataset.fid));
@@ -415,7 +516,8 @@ async function addFoodQuick(f) {
 async function viewReport() {
   $("#view").innerHTML = `<div class="empty">加载中…</div>`;
   const tab = state.reportTab;
-  let html = `<div class="seg" style="margin-bottom:16px" id="repSeg">
+  let html = `<div class="page-intro">每天的结构，比单次的热量更重要。先看今天，再看这一周。</div>
+    <div class="seg" style="margin-bottom:6px" id="repSeg">
       <button data-t="daily" class="${tab === "daily" ? "on" : ""}">日报</button>
       <button data-t="weekly" class="${tab === "weekly" ? "on" : ""}">周报</button>
     </div><div id="repBody"></div>`;
@@ -434,8 +536,24 @@ async function renderDaily() {
     MEAL.concat(Object.keys(d.meals).filter((m) => !MEAL.includes(m))).forEach((m) => {
       (d.meals[m] || []).forEach((r) => rows.push({ ...r, meal: m }));
     });
+    let insight = "结构比较均衡，继续保持；记得把饮水也记上。";
+    if ((share.protein || 0) < 15) insight = "蛋白质占比偏低，下一餐补一掌心鸡胸肉、鸡蛋或一块豆腐。";
+    else if ((share.carbs || 0) > 60) insight = "碳水占比偏高，主食减到半碗，多配一份绿叶菜。";
+    else if ((share.fat || 0) > 35) insight = "脂肪占比偏高，下一餐试试清蒸或白灼，油量减半。";
     box.innerHTML = `
-      <div class="grid two">
+      <div class="sec-head" style="margin-top:20px">
+        <div class="sec-index">01</div>
+        <div class="sec-title"><h3>今日结构</h3><span>DAILY NUTRITION</span></div>
+        <div class="sec-line"></div>
+        <div class="sec-note">${d.date}</div>
+      </div>
+      <div class="stats-strip report-stats">
+        <div class="stat"><b>${round(t.calories)}</b><span>今日摄入 kcal</span></div>
+        <div class="stat"><b>${d.target_kcal}</b><span>目标 kcal</span></div>
+        <div class="stat"><b>${Math.round(Math.max(0, d.remain_kcal))}</b><span>剩余 kcal</span></div>
+        <div class="stat"><b>${d.count}</b><span>记录餐数</span></div>
+      </div>
+      <div class="grid two" style="margin-top:18px">
         <div class="card">
           <h3>今日营养结构</h3>
           <div class="sub">${d.date} · 共 ${d.count} 餐</div>
@@ -451,6 +569,11 @@ async function renderDaily() {
               </div>
               <div class="legend">
                 <span>碳水 ${share.carbs}%</span><span>蛋白质 ${share.protein}%</span><span>脂肪 ${share.fat}%</span>
+              </div>
+              <div class="macro" style="margin-top:12px">
+                <div><b>${round(t.carbs, 0)}g</b><small>碳水</small></div>
+                <div><b>${round(t.protein, 0)}g</b><small>蛋白质</small></div>
+                <div><b>${round(t.fat, 0)}g</b><small>脂肪</small></div>
               </div>
               <div class="muted" style="margin-top:10px">目标 ${d.target_kcal} 千卡 · 还可摄入 ${round(d.remain_kcal)} 千卡</div>
             </div>
@@ -470,6 +593,10 @@ async function renderDaily() {
               </div>`).join("") : `<div class="empty">今日暂无记录</div>`}
           </div>
         </div>
+      </div>
+      <div class="card tip-card" style="margin-top:18px">
+        <div class="tip-art"><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#ic-mascot"/></svg></div>
+        <div class="tip-body"><b>今日观察</b><p>${esc(insight)}</p></div>
       </div>`;
     $$("#repBody [data-dcmt]").forEach((b) => b.onclick = () => {
       const r = rows.find((x) => x.id === Number(b.dataset.dcmt));
@@ -483,8 +610,21 @@ async function renderWeekly() {
   try {
     const w = await API.weekly();
     const max = Math.max(1, ...w.days.map((d) => d.calories));
+    const weekCount = w.days.reduce((a, d) => a + (d.count || 0), 0);
     box.innerHTML = `
-      <div class="grid two">
+      <div class="sec-head" style="margin-top:20px">
+        <div class="sec-index">01</div>
+        <div class="sec-title"><h3>近七日趋势</h3><span>WEEKLY TREND</span></div>
+        <div class="sec-line"></div>
+        <div class="sec-note">日均 ${w.avg_calories} kcal</div>
+      </div>
+      <div class="stats-strip report-stats">
+        <div class="stat"><b>${w.avg_calories}</b><span>日均 kcal</span></div>
+        <div class="stat"><b>${w.recorded_days}</b><span>有记录天数</span></div>
+        <div class="stat"><b>${weekCount}</b><span>本周记录餐数</span></div>
+        <div class="stat"><b>${(w.max_day || "").slice(5)}</b><span>热量最高日</span></div>
+      </div>
+      <div class="grid two" style="margin-top:18px">
         <div class="card">
           <h3>近 7 日热量</h3>
           <div class="sub">日均 ${w.avg_calories} 千卡 · 有记录 ${w.recorded_days} 天</div>
@@ -627,10 +767,20 @@ async function viewHistory() {
     if (!rows.length) { $("#view").innerHTML = `<div class="empty">还没有记录，去首页拍一张吧</div>`; return; }
     const groups = {};
     rows.forEach((r) => { const d = (r.record_time || "").slice(0, 10); (groups[d] = groups[d] || []).push(r); });
-    $("#view").innerHTML = Object.keys(groups).sort().reverse().map((d) => {
+    const totalKcal = rows.reduce((a, r) => a + Number(r.total.calories || 0), 0);
+    const dayCount = Object.keys(groups).length;
+    const intro = `
+      <div class="page-intro">按天回看每一餐。分量记错了可以直接改，营养会自动重算。</div>
+      <div class="stats-strip">
+        <div class="stat"><b>${rows.length}</b><span>累计记录</span></div>
+        <div class="stat"><b>${Math.round(totalKcal)}</b><span>累计热量 kcal</span></div>
+        <div class="stat"><b>${dayCount}</b><span>记录天数</span></div>
+        <div class="stat"><b>${Math.round(totalKcal / Math.max(1, dayCount))}</b><span>日均 kcal</span></div>
+      </div>`;
+    $("#view").innerHTML = intro + Object.keys(groups).sort().reverse().map((d) => {
       const arr = groups[d];
       const kcal = arr.reduce((a, r) => a + Number(r.total.calories || 0), 0);
-      return `<div class="section-title"><h3>${d}</h3><span class="muted">${round(kcal)} 千卡</span></div>
+      return `<div class="day-head"><b>${d}</b><i></i><span>${round(kcal)} kcal</span></div>
         <div class="card">${arr.map((r) => `
           <div class="meal-row">
             ${r.image_path ? `<img src="/${esc(r.image_path)}" alt=""/>` : ""}
@@ -737,6 +887,11 @@ async function viewSettings() {
   const u = await API.profile();
   const goals = ["减脂", "增肌", "维持"];
   $("#view").innerHTML = `
+    <div class="profile-hero">
+      <div class="ph-avatar">${esc((u.nickname || "U").slice(0, 1))}</div>
+      <div class="ph-meta"><b>${esc(u.nickname)}</b><span>${esc(u.goal || "维持")} · ${u.height ? round(u.height, 0) + " cm" : "—"} · ${u.weight ? round(u.weight, 1) + " kg" : "—"}</span></div>
+      <div class="ph-tag">MEMBER · ${esc(u.account || "")}</div>
+    </div>
     <div class="grid two">
       <div class="card">
         <h3>身体档案</h3>
@@ -765,7 +920,7 @@ async function viewSettings() {
           <a id="lnkOut"><span style="color:#b33">退出登录</span><span></span></a>
         </div>
         <div class="muted" style="margin-top:14px;line-height:1.7">
-          版本 0.4.0（卡通背景 + 内置食物热量库）<br/>
+          版本 0.5.0（食物图鉴视觉系统 · 编辑式排版）<br/>
           识别与建议均由 AI 生成，标注“AI 估算，仅供参考”；<br/>
           不提供诊断、药品与剂量建议。
         </div>
@@ -853,6 +1008,7 @@ function setupCartoon(url) {
 
 /* ---------------- 启动 ---------------- */
 document.addEventListener("DOMContentLoaded", () => {
+  if (new URLSearchParams(location.search).get("still") === "1") document.body.classList.add("no-anim");
   bindAuth();
   $("#sheet").onclick = (e) => { if (e.target.id === "sheet") e.target.classList.add("hidden"); };
   if (API.token && API.user) {
