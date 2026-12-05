@@ -1,0 +1,138 @@
+# AI 饮食识别与日常健康顾问
+
+按《项目开发蓝图》推进的本地全栈实现。当前完成 **M1（骨架 + 登录 + 库表）** 与 **M2（拍照识别 + 记录 + 单餐评语 + 日报/周报 + 健康咨询）**，并提供可直接使用的网页预览（同一套 API 后续可被 Flutter 客户端复用）。
+
+## 一、现在能跑什么
+
+- 注册 / 登录（JWT，bcrypt 存口令）
+- 拍照或相册上传 → 豆包视觉识别菜品、分量、热量与三大营养素 → 结果可逐项改分量并自动重算
+- 记录落库（SQL Server），按天/按周聚合
+- 单餐 AI 点评（三段式：结构评价 / 值得保持 / 调整建议），固定附免责声明
+- 健康咨询（会话 + 历史上下文 + 近 7 日饮食摘要），命中医疗越界表述自动改写为安全回答
+- 收藏、反馈、标签字典
+- 双端差异化布局：手机（底部四 Tab）/ 桌面（左侧栏 + 两栏）
+
+## 二、目录
+
+```
+ai-diet-advisor/
+├─ server/                  FastAPI 后端
+│  ├─ app/
+│  │  ├─ main.py            入口（挂载 API / 上传目录 / 网页）
+│  │  ├─ config.py          读取 server/.env
+│  │  ├─ db.py              SQLAlchemy + pyodbc
+│  │  ├─ models.py          9 张表的 ORM 映射
+│  │  ├─ security.py        JWT + bcrypt
+│  │  ├─ ai.py              视觉（方舟）与文本（DeepSeek）适配
+│  │  └─ routers/           auth / records / reports / chat / misc
+│  ├─ sql/01_schema.sql     建库建表建索引
+│  ├─ sql/02_seed.sql       管理员、演示用户、标签、AI 模板
+│  ├─ uploads/              用户上传原图（按月分目录）
+│  └─ .env                  本机配置（含 Key，勿外传）
+├─ web/                     网页预览（原生 HTML/CSS/JS，无构建）
+├─ testdata/meal1.jpg       联调用餐食图
+└─ start_server.bat         一键启动
+```
+
+## 三、启动
+
+1. 建库（只需一次）：
+   ```
+   cd server\sql
+   sqlcmd -S .\SQLEXPRESS -E -C -f 65001 -i 01_schema.sql
+   sqlcmd -S .\SQLEXPRESS -E -C -f 65001 -i 02_seed.sql
+   ```
+2. 启动服务：双击 `start_server.bat`，或
+   ```
+   cd server
+   python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+   ```
+3. 浏览器打开 http://127.0.0.1:8000/
+
+账号：`demo / demo123`（普通用户）、`admin / admin123`（管理员）。
+
+## 四、接口一览
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | /api/auth/register · /api/auth/login | 注册 / 登录 |
+| GET·PUT | /api/profile | 档案读写 |
+| POST | /api/recognize | 上传图片识别（multipart，字段 file） |
+| GET·PUT·DELETE | /api/records | 记录列表 / 修正 / 删除 |
+| POST | /api/records/{id}/comment | 生成单餐点评 |
+| GET | /api/reports/daily · /api/reports/weekly | 日报 / 周报 |
+| GET | /api/reports/weekly/summary | AI 周总结 |
+| GET·POST·DELETE | /api/chat/sessions | 咨询会话 |
+| POST | /api/chat/sessions/{id}/messages | 发消息并取三段式回答 |
+| GET·POST·DELETE | /api/collects | 收藏 |
+| POST | /api/feedback | 反馈 |
+| GET | /api/tags | 标签字典 |
+| GET | /api/health | 模型连通状态 |
+
+统一返回：`{ "code": 0, "message": "ok", "data": ... }`；业务错误码 1001 参数 / 1002 未登录 / 1003 权限 / 1004 不存在 / 2001 超时 / 2002 AI 异常 / 3001 服务器错误。
+
+## 五、AI 通道
+
+- 视觉：火山方舟（豆包）`ARK_VISION_MODEL`，OpenAI 兼容接口，图片压缩到 1024、JPEG 85 后 base64 传入，要求只返回 JSON。
+- 文本：DeepSeek `deepseek-chat`，用于单餐点评、周总结、健康咨询。
+- 失败即报错，不返回编造结果；评语与咨询固定附免责声明。
+
+## 六、Flutter 工具链（已装）
+
+| 组件 | 位置 / 版本 | 状态 |
+|---|---|---|
+| Flutter SDK | `D:\dev\flutter`，3.50.2 stable | ✅ `flutter doctor` 通过 |
+| Dart | 3.14.2（随 SDK） | ✅ |
+| Android SDK | `D:\dev\android-sdk`，platform 35/36、build-tools 35/36、platform-tools | ✅ Android toolchain 通过 |
+| JDK | 17（Microsoft OpenJDK） | ✅ |
+| Chrome | 已有 | ✅ Web 调试可用 |
+| VS Build Tools（Desktop C++） | 未安装 | ❌ 安装器引擎报“未指定的错误”（42/3/87），需修复 Installer 或换机 |
+| Windows 开发者模式 | 已开启（注册表 AllowDevelopmentWithoutDevLicense=1） | ✅ |
+| Android 出包 | app-debug.apk 151MB | ✅ 已跑通 `flutter build apk --debug` |
+
+已生成 Flutter 工程：`client/`（junction 指向 `D:\dev\diet_advisor_client`）。
+
+**为什么工程在 D 盘**：Gradle / CMake / Kotlin 在中文路径下会分别报错（`Non-ASCII path`、CMake file-api `MalformedJsonException`、增量缓存 `.tab` 关闭失败），所以 Flutter 工程必须放在纯 ASCII 路径。工作区里的 `client` 是指向 D 盘的目录联接，编辑照常。
+
+构建 APK 的环境变量与命令（缺一不可）：
+
+```
+PUB_HOSTED_URL=https://pub.flutter-io.cn
+FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn
+ANDROID_HOME=ANDROID_SDK_ROOT=D:\dev\android-sdk
+JAVA_HOME=C:\Program Files\Microsoft\jdk-17.0.21.102-hotspot
+TEMP=TMP=D:\dev\tmp                 # 用户目录含中文，VS/CMake 需要 ASCII 临时目录
+GRADLE_USER_HOME=D:\dev\gradle_home # 避免 Gradle 缓存在中文路径下产生非法 JSON
+cd D:\dev\diet_advisor_client
+flutter build apk --debug
+```
+
+产物：`D:\dev\diet_advisor_client\build\app\outputs\flutter-apk\app-debug.apk`（已复制到 `dist/app-debug.apk`，151MB，debug 包）。
+
+**已绕过的坑**：
+- `android/ gradle.properties` 增加 `android.overridePathCheck=true` 与 `kotlin.incremental=false`。
+- Gradle 发行版改走腾讯镜像（`mirrors.cloud.tencent.com`），否则 services.gradle.org 下载失败。
+- 移除了 `shared_preferences`：它 2.5.5 依赖 `jni`，而 `jni` 的 CMake 构建在 Windows 上会触发 AGP 的 JSON 解析缺陷。登录态先改用文件存储（`path_provider`）或后续锁定旧版 `shared_preferences`。
+
+环境变量（用户级，已写入）：
+`PUB_HOSTED_URL=https://pub.flutter-io.cn`、`FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn`、
+`ANDROID_HOME=ANDROID_SDK_ROOT=D:\dev\android-sdk`、`GRADLE_USER_HOME=D:\dev\gradle_home`、
+PATH 追加 `D:\dev\flutter\bin` 等。
+
+Windows EXE 仍缺 VS 生成工具：本机 VS Installer 引擎报“未指定的错误”（退出码 42 / 3 / 87），已尝试 bootstrapper 与 setup.exe 的静默/被动安装、ASCII 临时目录，均失败。需要修复 VS Installer 或换一台机器安装「使用 C++ 的桌面开发」工作负载。
+
+## 七、已知限制 / 下一步
+
+- 管理后台（M6）尚未实现；当前仅有管理员角色标记。
+- Flutter 客户端界面尚未迁移（只有骨架）；后端 API 已按可复用方式设计。
+- 记录编辑页暂未提供“按条修改历史记录”的入口（仅识别结果页可改）。
+- 周报暂为热量趋势 + AI 总结，营养素趋势图待补。
+
+## 八、迭代记录
+
+| 日期 | 里程碑 | 内容 |
+|---|---|---|
+| 2026-12-05 | M1 | 建库建表、种子数据、FastAPI 骨架、JWT 登录、档案、网页登录页 |
+| 2026-12-05 | M2 | 视觉识别接通、记录落库与修正、单餐点评、日报/周报、健康咨询、收藏/反馈、双端布局 |
+| 2026-12-05 | M0-工具链 | Flutter 3.50.2 + Android SDK 36 + JDK17 安装完成；开发者模式开启；VS 安装器报错未解决 |
+| 2026-12-05 | M0-出包 | Flutter 工程迁至 `D:\dev\diet_advisor_client`，绕过中文路径与 jni/CMake 缺陷，`app-debug.apk` 构建成功 |

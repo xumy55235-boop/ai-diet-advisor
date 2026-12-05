@@ -1,0 +1,112 @@
+# -*- coding: utf-8 -*-
+"""ORM 映射：与 server/sql/01_schema.sql 保持一致（表结构以脚本为准，ORM 不改库）。"""
+from sqlalchemy import (BigInteger, Column, DateTime, ForeignKey, Integer, Numeric,
+                        SmallInteger, String, Text, func)
+from sqlalchemy.orm import relationship
+
+from .db import Base
+
+
+class User(Base):
+    __tablename__ = "app_user"
+    id = Column(BigInteger, primary_key=True)
+    account = Column(String(50), nullable=False, unique=True)
+    password_hash = Column(String(200), nullable=False)
+    nickname = Column(String(50), nullable=False)
+    phone = Column(String(20))
+    height = Column(Numeric(5, 1))
+    weight = Column(Numeric(5, 1))
+    age = Column(Integer)
+    goal = Column(String(10))
+    role = Column(String(10), nullable=False, default="user")
+    status = Column(SmallInteger, nullable=False, default=1)
+    created_at = Column(DateTime, server_default=func.sysdatetime())
+
+
+class FoodRecord(Base):
+    __tablename__ = "food_record"
+    id = Column(BigInteger, primary_key=True)
+    user_id = Column(BigInteger, ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False)
+    image_path = Column(String(300))
+    ai_raw = Column(Text)
+    items_json = Column(Text)
+    total_calories = Column(Numeric(8, 1), nullable=False, default=0)
+    total_carbs = Column(Numeric(8, 1), nullable=False, default=0)
+    total_protein = Column(Numeric(8, 1), nullable=False, default=0)
+    total_fat = Column(Numeric(8, 1), nullable=False, default=0)
+    meal_type = Column(String(10))
+    record_time = Column(DateTime, nullable=False, server_default=func.sysdatetime())
+
+    comment = relationship("FoodComment", uselist=False, back_populates="record",
+                           cascade="all, delete-orphan")
+
+
+class FoodComment(Base):
+    __tablename__ = "food_ai_comment"
+    id = Column(BigInteger, primary_key=True)
+    record_id = Column(BigInteger, ForeignKey("food_record.id", ondelete="CASCADE"), nullable=False)
+    comment = Column(Text, nullable=False)
+    suggestion = Column(Text)
+    model = Column(String(50))
+    created_at = Column(DateTime, server_default=func.sysdatetime())
+
+    record = relationship("FoodRecord", back_populates="comment")
+
+
+class ChatSession(Base):
+    __tablename__ = "health_chat_session"
+    id = Column(BigInteger, primary_key=True)
+    user_id = Column(BigInteger, ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False)
+    title = Column(String(100), nullable=False, default="新的咨询")
+    created_at = Column(DateTime, server_default=func.sysdatetime())
+    updated_at = Column(DateTime, server_default=func.sysdatetime())
+
+
+class ChatMsg(Base):
+    __tablename__ = "health_chat_msg"
+    id = Column(BigInteger, primary_key=True)
+    session_id = Column(BigInteger, ForeignKey("health_chat_session.id", ondelete="CASCADE"), nullable=False)
+    role = Column(String(10), nullable=False)
+    content = Column(Text, nullable=False)
+    msg_type = Column(String(20), nullable=False, default="text")
+    created_at = Column(DateTime, server_default=func.sysdatetime())
+
+
+class Collect(Base):
+    __tablename__ = "collect"
+    id = Column(BigInteger, primary_key=True)
+    user_id = Column(BigInteger, ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False)
+    type = Column(String(20), nullable=False)
+    title = Column(String(100), nullable=False)
+    content = Column(Text, nullable=False)
+    ref_id = Column(BigInteger)
+    created_at = Column(DateTime, server_default=func.sysdatetime())
+
+
+class Feedback(Base):
+    __tablename__ = "feedback"
+    id = Column(BigInteger, primary_key=True)
+    user_id = Column(BigInteger, ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False)
+    content = Column(Text, nullable=False)
+    status = Column(SmallInteger, nullable=False, default=0)
+    created_at = Column(DateTime, server_default=func.sysdatetime())
+    handled_at = Column(DateTime)
+
+
+class Tag(Base):
+    __tablename__ = "tag"
+    id = Column(BigInteger, primary_key=True)
+    tag_name = Column(String(50), nullable=False)
+    type = Column(String(20), nullable=False)
+    sort = Column(Integer, nullable=False, default=0)
+    enabled = Column(SmallInteger, nullable=False, default=1)
+
+
+class AiTemplate(Base):
+    __tablename__ = "ai_template"
+    id = Column(BigInteger, primary_key=True)
+    code = Column(String(50), nullable=False)
+    name = Column(String(100), nullable=False)
+    system_prompt = Column(Text, nullable=False)
+    user_prompt = Column(Text, nullable=False)
+    updated_at = Column(DateTime, server_default=func.sysdatetime())

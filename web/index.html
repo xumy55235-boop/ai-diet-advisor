@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0f3d2e" />
+<title>饮食健康顾问</title>
+<link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+<div id="root">
+  <!-- 登录 -->
+  <section id="auth" class="auth hidden">
+    <div class="auth-brand">
+      <div class="brand-mark">食</div>
+      <h1>饮食健康顾问</h1>
+      <p>拍一张照片，AI 帮你算清这一餐；<br/>身体的小不适，也能问问生活习惯怎么调。</p>
+      <ul class="brand-points">
+        <li>视觉识别菜品与分量，自动估算热量</li>
+        <li>按日 / 周给出营养结构评价</li>
+        <li>只谈饮食作息，不做诊断、不开药</li>
+      </ul>
+    </div>
+    <div class="auth-card">
+      <div class="auth-tabs">
+        <button class="tab active" data-mode="login">登录</button>
+        <button class="tab" data-mode="register">注册</button>
+      </div>
+      <form id="authForm" autocomplete="on">
+        <label class="field"><span>账号</span><input id="acc" required minlength="3" placeholder="3—30 位字母或数字" /></label>
+        <label class="field" id="nickField" style="display:none"><span>昵称</span><input id="nick" placeholder="怎么称呼你" /></label>
+        <label class="field"><span>密码</span><input id="pwd" type="password" required minlength="6" placeholder="至少 6 位" /></label>
+        <button class="btn primary block" id="authSubmit" type="submit">登录</button>
+        <p class="hint" id="authHint">演示账号：demo / demo123（管理员：admin / admin123）</p>
+        <p class="err" id="authErr"></p>
+      </form>
+    </div>
+  </section>
+
+  <!-- 主界面 -->
+  <section id="shell" class="shell hidden">
+    <aside class="sidebar">
+      <div class="side-brand"><span class="brand-mark sm">食</span><b>饮食健康顾问</b></div>
+      <nav class="side-nav">
+        <a data-view="home" class="active"><i>◉</i>首页</a>
+        <a data-view="report"><i>▤</i>饮食报告</a>
+        <a data-view="chat"><i>✎</i>健康咨询</a>
+        <a data-view="history"><i>◷</i>历史记录</a>
+        <a data-view="collect"><i>★</i>我的收藏</a>
+        <a data-view="settings"><i>⚙</i>我的设置</a>
+      </nav>
+      <div class="side-foot">
+        <span class="dot"></span><span id="sideStatus">AI 已就绪</span>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <div class="tb-left"><h2 id="pageTitle">首页</h2><span class="tb-sub" id="pageSub"></span></div>
+        <div class="tb-right">
+          <button class="icon-btn" id="btnUploadTop" title="拍照识别">＋</button>
+          <div class="avatar" id="avatar">U</div>
+          <span class="uname" id="uname"></span>
+        </div>
+      </header>
+      <main id="view" class="view"></main>
+    </div>
+
+    <nav class="tabbar">
+      <a data-view="home" class="active"><i>◉</i><span>首页</span></a>
+      <a data-view="report"><i>▤</i><span>报告</span></a>
+      <a data-view="chat"><i>✎</i><span>咨询</span></a>
+      <a data-view="me"><i>☺</i><span>我的</span></a>
+    </nav>
+  </section>
+
+  <!-- 全局浮层 -->
+  <div id="toast" class="toast"></div>
+  <div id="sheet" class="sheet hidden"><div class="sheet-body" id="sheetBody"></div></div>
+  <div id="loading" class="loading hidden">
+    <div class="spin"></div>
+    <p id="loadingText">AI 正在识别…</p>
+    <small id="loadingSub">首次识别约 30—90 秒，请稍候</small>
+  </div>
+  <input type="file" id="fileInput" accept="image/*" capture="environment" hidden />
+</div>
+<script src="js/api.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

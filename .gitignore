@@ -1,0 +1,32 @@
+# secrets / local config
+server/.env
+.env
+*.log
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# uploads (user photos)
+server/uploads/
+
+# build artifacts
+dist/
+build/
+*.apk
+*.exe
+
+# flutter client (lives on D:\dev, linked via junction)
+client/
+
+# os / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# temp
+*.tmp
+_tmp_*
