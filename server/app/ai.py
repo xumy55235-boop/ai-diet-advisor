@@ -33,7 +33,8 @@ def _post(base: str, key: str, payload: dict, timeout: float) -> dict:
     url = base.rstrip("/") + "/chat/completions"
     headers = {"Authorization": "Bearer " + key, "Content-Type": "application/json"}
     try:
-        with httpx.Client(timeout=timeout) as client:
+        # 不走系统代理：Windows 上的全局代理会重置方舟/DeepSeek 的连接（WinError 10054）
+        with httpx.Client(timeout=timeout, trust_env=False) as client:
             r = client.post(url, headers=headers, json=payload)
     except httpx.TimeoutException:
         raise AIError(2001, "AI 响应超时，请重试")
