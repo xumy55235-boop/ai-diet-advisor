@@ -28,6 +28,7 @@ class FoodRecord(Base):
     id = Column(BigInteger, primary_key=True)
     user_id = Column(BigInteger, ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False)
     image_path = Column(String(300))
+    illustration_path = Column(String(300))
     ai_raw = Column(Text)
     items_json = Column(Text)
     total_calories = Column(Numeric(8, 1), nullable=False, default=0)
@@ -142,4 +143,33 @@ class AppChangelog(Base):
     type = Column(String(20), nullable=False, default="feature")
     content = Column(Text, nullable=False)
     is_publish = Column(SmallInteger, nullable=False, default=1)
+    created_at = Column(DateTime, server_default=func.sysdatetime())
+
+
+class UserHealthState(Base):
+    __tablename__ = "user_health_state"
+    id = Column(BigInteger, primary_key=True)
+    user_id = Column(BigInteger, ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False, unique=True)
+    target_weight = Column(Numeric(5, 1))
+    weights_json = Column(Text)
+    water_json = Column(Text)
+    exercises_json = Column(Text)
+    checkins_json = Column(Text)
+    fasting_json = Column(Text)
+    active_plan_json = Column(Text)
+    updated_at = Column(DateTime, server_default=func.sysdatetime())
+
+
+class AiMealPlan(Base):
+    __tablename__ = "ai_meal_plan"
+    id = Column(BigInteger, primary_key=True)
+    user_id = Column(BigInteger, ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False)
+    title = Column(String(100), nullable=False)
+    goal = Column(String(20))
+    target_kcal = Column(Integer, nullable=False, default=1500)
+    preferences = Column(String(300))
+    days_json = Column(Text, nullable=False)
+    ai_summary = Column(Text)
+    model = Column(String(80))
+    is_active = Column(SmallInteger, nullable=False, default=1)
     created_at = Column(DateTime, server_default=func.sysdatetime())

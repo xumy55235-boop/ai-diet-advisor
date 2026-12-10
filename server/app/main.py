@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
-"""FastAPI 入口：挂载 API、上传目录、网页客户端。"""
+"""FastAPI 入口（v0.7.0）：挂载 API、统一 AI 错误码处理、上传目录、用户端与管理后台网页。"""
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import ai, config
-from .routers import admin, auth, chat, foods, misc, records, reports
+from .routers import admin, auth, chat, foods, misc, plans, records, reports
 
-app = FastAPI(title="AI 饮食识别与日常健康顾问", version="0.5.0")
+app = FastAPI(title="AI 饮食识别与日常健康顾问", version="0.7.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -21,28 +21,35 @@ app.add_middleware(
 STATUS_MAP = {400: 1001, 401: 1002, 403: 1003, 404: 1004, 422: 1001, 500: 3001}
 
 
+@app.exception_handler(ai.AIError)
+async def ai_exc_handler(request: Request, exc: ai.AIError):
+    return JSONResponse(
+        status_code=200,
+        content={"code": exc.code, "message": exc.message, "data": None},
+    )
+
+
 @app.exception_handler(HTTPException)
 async def http_exc_handler(request: Request, exc: HTTPException):
     return JSONResponse(
         status_code=200,
-        content={"code": STATUS_MAP.get(exc.status_code, exc.status_code),
-                 "message": str(exc.detail), "data": None},
+        content={
+            "code": STATUS_MAP.get(exc.status_code, exc.status_code),
+            "message": str(exc.detail),
+            "data": None,
+        },
     )
 
 
 @app.get("/api/health")
 def health():
-    return {"code": 0, "message": "ok", "data": {
-        "text_ready": ai.text_ready(),
-        "vision_ready": ai.vision_ready(),
-        "model": config.TEXT_MODEL,
-        "vision_model": config.ARK_VISION_MODEL,
-    }}
+    return {"code": 0, "message": "ok", "data": ai.status_summary()}
 
 
 app.include_router(auth.router)
 app.include_router(records.router)
 app.include_router(reports.router)
+app.include_router(plans.router)
 app.include_router(chat.router)
 app.include_router(misc.router)
 app.include_router(foods.router)
