@@ -106,14 +106,10 @@ def nano_banana_ready() -> bool:
 def active_vision_provider(prefer: Optional[str] = None) -> str:
     if not config.AI_MASTER_ENABLED:
         return "none"
-    p = (prefer or config.VISION_PROVIDER or "auto").lower()
-    if p == "gemini":
-        return "gemini" if gemini_ready() else "none"
-    if p == "ark":
-        return "ark" if ark_ready() else "none"
-    # auto: 若已配好 Gemini 则优先用更快的 Gemini 4 全模态，否则走已配好的豆包视觉
-    if gemini_ready():
+    p = (prefer or config.VISION_PROVIDER or "ark").lower()
+    if p == "gemini" and gemini_ready():
         return "gemini"
+    # 默认统一使用国内直连的火山方舟豆包视觉
     if ark_ready():
         return "ark"
     return "none"
@@ -122,18 +118,12 @@ def active_vision_provider(prefer: Optional[str] = None) -> str:
 def active_text_provider(prefer: Optional[str] = None) -> str:
     if not config.AI_MASTER_ENABLED:
         return "none"
-    p = (prefer or config.TEXT_PROVIDER or "auto").lower()
-    if p == "gemini":
-        return "gemini" if gemini_ready() else "none"
-    if p == "deepseek":
-        return "deepseek" if deepseek_ready() else "none"
-    # auto: 若用户显式配置了 Gemini 则优先，否则用已就绪的 DeepSeek
-    if gemini_ready() and config.TEXT_PROVIDER == "gemini":
+    p = (prefer or config.TEXT_PROVIDER or "deepseek").lower()
+    if p == "gemini" and gemini_ready():
         return "gemini"
+    # 默认统一使用国内直连的 DeepSeek 文本模型
     if deepseek_ready():
         return "deepseek"
-    if gemini_ready():
-        return "gemini"
     return "none"
 
 

@@ -188,117 +188,42 @@ async function refreshAiStatus() {
 
 async function openAiEngineModal() {
   const h = (await refreshAiStatus()) || state.aiHealth || {};
-  const g = h.providers?.gemini || {};
   const ark = h.providers?.ark || {};
   const ds = h.providers?.deepseek || {};
-  const recs = h.recommendations || [];
 
   const { close } = openSheet(`
     <div class="sheet-head">
       <div>
-        <span class="kicker">MULTI-MODEL AI ENGINE · 多模型协同中心</span>
-        <h3>AI 模型引擎与 Gemini 接入</h3>
+        <span class="kicker">DUAL-ENGINE AI · 豆包视觉 + DEEPSEEK</span>
+        <h3>AI 双引擎状态与连通性自检</h3>
       </div>
       <button class="sheet-x" id="engClose">×</button>
     </div>
     <p class="hint" style="text-align:left;margin:8px 0 14px">
-      本应用严格以 AI 为核心驱动。你可在已有 <b>豆包视觉 + DeepSeek</b> 的基础上，一键接入并切换至 <b>Google Gemini 4 全模态（同时处理识图+文本）</b> 与 <b>Nano Banana（AI 手绘餐食插画）</b>。
+      全站 AI 功能默认直连 <b>火山方舟豆包视觉</b>（餐食识图 / 配料表红绿灯扫描）与 <b>DeepSeek</b>（7 天定制食谱 / 冰箱大厨 / 食物 PK / 单餐点评 / 营养师），国内免代理稳定运行。
     </p>
 
-    <div class="engine-status-grid">
+    <div class="engine-status-grid" style="grid-template-columns:repeat(2,1fr)">
       <div class="eng-stat ${ark.ready ? "ok" : "off"}">
-        <span class="kicker">VISION · 通道 A</span>
-        <b>豆包视觉 (方舟)</b>
-        <small>${ark.ready ? "已就绪 · 国内直连" : "未配置"}</small>
+        <span class="kicker">VISION · 视觉识图通道</span>
+        <b>豆包视觉 (火山方舟)</b>
+        <small>${ark.ready ? "已就绪 · 国内直连 · " + esc(ark.model || "") : "未配置"}</small>
       </div>
       <div class="eng-stat ${ds.ready ? "ok" : "off"}">
-        <span class="kicker">TEXT · 通道 B</span>
-        <b>DeepSeek (${esc(ds.model || "chat")})</b>
+        <span class="kicker">TEXT · 文本与食谱通道</span>
+        <b>DeepSeek (${esc(ds.model || "deepseek-chat")})</b>
         <small>${ds.ready ? "已就绪 · 国内直连" : "未配置"}</small>
       </div>
-      <div class="eng-stat ${g.ready ? "ok" : "warn"}">
-        <span class="kicker">OMNI + IMAGE · 通道 C</span>
-        <b>Gemini 4 + Nano Banana</b>
-        <small>${g.has_key ? "已接入 · " + esc(g.model) : "待填入 API Key"}</small>
-      </div>
     </div>
 
-    <div class="form-grid" style="margin-top:14px">
-      <label class="field">
-        <span>视觉识别引擎（拍照识菜）</span>
-        <select id="engVision">
-          <option value="auto" ${h.vision_provider_setting === "auto" ? "selected" : ""}>自动优选（有 Gemini 优先 Gemini，否则豆包）</option>
-          <option value="ark" ${h.vision_provider_setting === "ark" ? "selected" : ""}>火山方舟 · 豆包视觉（国内免代理）</option>
-          <option value="gemini" ${h.vision_provider_setting === "gemini" ? "selected" : ""}>Google Gemini 4 全模态（极速 + 2D坐标）</option>
-        </select>
-      </label>
-      <label class="field">
-        <span>文本推理引擎（点评 / 食谱 / 咨询）</span>
-        <select id="engText">
-          <option value="auto" ${h.text_provider_setting === "auto" ? "selected" : ""}>自动优选（默认 DeepSeek / Gemini）</option>
-          <option value="deepseek" ${h.text_provider_setting === "deepseek" ? "selected" : ""}>DeepSeek（deepseek-chat）</option>
-          <option value="gemini" ${h.text_provider_setting === "gemini" ? "selected" : ""}>Google Gemini 4 全模态统一处理</option>
-        </select>
-      </label>
-    </div>
-
-    <div class="eng-gemini-box">
-      <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-        <b style="color:var(--pine);font-size:13.5px">✨ Google Gemini 4 & Nano Banana 接入配置</b>
-        <span class="pill ${g.has_key ? "" : "amber"}">${g.has_key ? "已保存本地 Key" : "支持官方 API 或兼容中转站"}</span>
-      </div>
-      <div class="form-grid" style="margin-top:10px">
-        <label class="field">
-          <span>Gemini API Key（仅存本机 server/.env）</span>
-          <input id="engGemKey" type="password" placeholder="${g.has_key ? "已配置（留空保持不变，输入可更新）" : "粘贴 AIza... 或中转站 sk-..."}" />
-        </label>
-        <label class="field">
-          <span>图文全模态模型（识图 + 文本一体）</span>
-          <select id="engGemModel">
-            <option value="gemini-4-hydrogen" ${g.model === "gemini-4-hydrogen" ? "selected" : ""}>gemini-4-hydrogen（推荐 · 3-8秒极速图文）</option>
-            <option value="gemini-4-neon" ${g.model === "gemini-4-neon" ? "selected" : ""}>gemini-4-neon（高阶全模态推理）</option>
-            <option value="gemini-4-argon" ${g.model === "gemini-4-argon" ? "selected" : ""}>gemini-4-argon（高效结构化输出）</option>
-            <option value="gemini-4-carbon" ${g.model === "gemini-4-carbon" ? "selected" : ""}>gemini-4-carbon（旗舰深度推理）</option>
-            <option value="gemini-3.5-flash-lite" ${g.model === "gemini-3.5-flash-lite" ? "selected" : ""}>gemini-3.5-flash-lite（超轻量低耗）</option>
-          </select>
-        </label>
-        <label class="field">
-          <span>Nano Banana 生图模型（AI 餐食插画）</span>
-          <select id="engGemImg">
-            <option value="gemini-nano-banana-2.1" ${g.image_model === "gemini-nano-banana-2.1" ? "selected" : ""}>gemini-nano-banana-2.1（Nano Banana 2.1 · 推荐）</option>
-            <option value="gemini-3-pro-image" ${g.image_model === "gemini-3-pro-image" ? "selected" : ""}>gemini-3-pro-image（Nano Banana Pro · 旗舰精绘）</option>
-            <option value="gemini-3.1-flash-lite-image" ${g.image_model === "gemini-3.1-flash-lite-image" ? "selected" : ""}>gemini-3.1-flash-lite-image（极速生图）</option>
-          </select>
-        </label>
-        <label class="field">
-          <span>网络代理 / 自定义网关（国内直连 Google 必填）</span>
-          <input id="engGemProxy" value="${esc(g.proxy || "")}" placeholder="如 http://127.0.0.1:7890（留空则走系统代理）" />
-        </label>
-      </div>
-      <label class="field" style="margin-top:10px;margin-bottom:4px">
-        <span>API Base URL（官方默认 https://generativelanguage.googleapis.com；若用兼容中转站可填 .../v1）</span>
-        <input id="engGemBase" value="${esc(g.base_url || "https://generativelanguage.googleapis.com")}" />
-      </label>
-    </div>
-
-    <div class="probe-row">
-      <button class="btn sm ghost" data-probe="ark">测试豆包视觉</button>
-      <button class="btn sm ghost" data-probe="deepseek">测试 DeepSeek</button>
-      <button class="btn sm ghost" data-probe="gemini">测试 Gemini 4</button>
+    <div class="probe-row" style="margin-top:16px">
+      <button class="btn sm ghost" data-probe="ark">测试豆包视觉连通性</button>
+      <button class="btn sm ghost" data-probe="deepseek">测试 DeepSeek 连通性</button>
       <span id="probeMsg" class="muted" style="align-self:center"></span>
     </div>
 
-    ${recs.length ? `
-    <details class="rec-models-details">
-      <summary>查看模型选型建议说明（为什么推荐 Gemini 4 Hydrogen + Nano Banana）</summary>
-      <div class="rec-models-list">
-        ${recs.map((r) => `<div class="rm-item"><div><b>${esc(r.name)}</b> <span class="pill">${esc(r.badge)}</span></div><p>${esc(r.desc)}</p></div>`).join("")}
-      </div>
-    </details>` : ""}
-
     <div class="row" style="margin-top:16px;gap:10px">
-      <button class="btn primary block" id="engSave">保存并应用引擎设置</button>
-      <button class="btn ghost" id="engCancel">关闭</button>
+      <button class="btn primary block" id="engCancel">我知道了</button>
     </div>
   `, true);
 
@@ -307,7 +232,7 @@ async function openAiEngineModal() {
 
   $$("[data-probe]").forEach((b) => b.onclick = async () => {
     const p = b.dataset.probe;
-    $("#probeMsg").textContent = `正在测试 ${p}…`;
+    $("#probeMsg").textContent = `正在测试 ${p === "ark" ? "豆包视觉" : "DeepSeek"}…`;
     try {
       const r = await API.probeAi(p);
       $("#probeMsg").textContent = `✅ ${r.model} 连通成功（${r.reply}）`;
@@ -315,25 +240,6 @@ async function openAiEngineModal() {
       $("#probeMsg").textContent = `❌ ${e.message}`;
     }
   });
-
-  $("#engSave").onclick = async () => {
-    try {
-      await API.switchAi({
-        vision_provider: $("#engVision").value,
-        text_provider: $("#engText").value,
-        gemini_api_key: $("#engGemKey").value.trim() || undefined,
-        gemini_model: $("#engGemModel").value,
-        gemini_image_model: $("#engGemImg").value,
-        gemini_proxy: $("#engGemProxy").value.trim(),
-        gemini_base_url: $("#engGemBase").value.trim(),
-      });
-      await refreshAiStatus();
-      toast("AI 引擎设置已更新");
-      close();
-    } catch (e) {
-      toast(e.message);
-    }
-  };
 }
 
 /* ---------------- 登录 ---------------- */
@@ -1781,7 +1687,7 @@ function renderMealPlanView(plan) {
         <div>
           <span class="kicker">PERSONALIZED AI MEAL PLAN · 纯 AI 动态定制</span>
           <h2>告别千篇一律的模板，<br/><em>让 AI 按你的身体档案配餐</em>。</h2>
-          <p>结合你的身高（${u.height ? round(u.height) + "cm" : "未填"}）、体重（${u.weight ? round(u.weight, 1) + "kg" : "未填"}）、目标（${esc(goal)}）与近 7 日真实饮食记录，实时生成专属 7 天中式可执行食谱。</p>
+          <p>结合你的身高（${u.height ? round(u.height) + "cm" : "未填"}）、体重（${u.weight ? round(u.weight, 1) + "kg" : "未填"}）、目标（${esc(goal)}）与近 7 日真实饮食记录，由 <b>DeepSeek</b> 实时生成专属 7 天中式可执行食谱。</p>
         </div>
         <div class="plan-hero-badge"><b>AI</b><span>7 DAYS</span></div>
       </div>
@@ -2782,7 +2688,7 @@ async function viewSettings() {
         <h3>AI 引擎、后台与系统支持</h3>
         <div class="list" style="margin-top:6px">
           <a id="lnkMetab"><span><b>🔬 科学代谢计算实验室</b>（BMR / TDEE / 宏量 DRI 测算）</span><span class="muted">立即测算 →</span></a>
-          <a id="lnkEngine"><span><b>✨ AI 多模型引擎设置</b>（Gemini 4 / Nano Banana / 豆包 / DeepSeek）</span><span class="muted">配置与切换 →</span></a>
+          <a id="lnkEngine"><span><b>✨ AI 双引擎状态</b>（豆包视觉 + DeepSeek 直连检测）</span><span class="muted">查看与自检 →</span></a>
           <a id="lnkAdmin" href="/admin/" target="_blank"><span><b>🛠️ 管理后台</b>（/admin 数据看板与六大模块）</span><span class="muted">${u.role === "admin" ? "直接进入" : "打开后台登录页"} ↗</span></a>
           <a id="lnkLog"><span>更新记录（仓库与后台双写）</span><span class="muted">查看 v0.9.0 →</span></a>
           <a id="lnkFeed"><span>意见反馈</span><span class="muted">提交问题或建议 →</span></a>

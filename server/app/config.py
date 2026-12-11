@@ -63,9 +63,9 @@ GEMINI_IMAGE_MODEL = get("GEMINI_IMAGE_MODEL", "gemini-nano-banana-2.1")
 GEMINI_PROXY = get("GEMINI_PROXY", "")
 GEMINI_USE_SYSTEM_PROXY = get_bool("GEMINI_USE_SYSTEM_PROXY", True)
 
-# 路由策略与 AI 总开关（用于一键切换模型或验证「删掉 AI 后应用核心瘫痪」的 H1 约束）
-VISION_PROVIDER = get("VISION_PROVIDER", "auto")   # auto | ark | gemini
-TEXT_PROVIDER = get("TEXT_PROVIDER", "auto")       # auto | deepseek | gemini
+# 路由策略与 AI 总开关（默认豆包视觉 + DeepSeek 双引擎直连）
+VISION_PROVIDER = get("VISION_PROVIDER", "ark")       # ark (默认) | auto
+TEXT_PROVIDER = get("TEXT_PROVIDER", "deepseek")      # deepseek (默认) | auto
 AI_MASTER_ENABLED = get_bool("AI_MASTER_ENABLED", True)
 
 UPLOAD_DIR = BASE_DIR / "uploads"
@@ -114,8 +114,8 @@ def reload_runtime():
     GEMINI_PROXY = get("GEMINI_PROXY", "")
     GEMINI_USE_SYSTEM_PROXY = get_bool("GEMINI_USE_SYSTEM_PROXY", True)
 
-    VISION_PROVIDER = get("VISION_PROVIDER", "auto")
-    TEXT_PROVIDER = get("TEXT_PROVIDER", "auto")
+    VISION_PROVIDER = get("VISION_PROVIDER", "ark")
+    TEXT_PROVIDER = get("TEXT_PROVIDER", "deepseek")
     AI_MASTER_ENABLED = get_bool("AI_MASTER_ENABLED", True)
 
 

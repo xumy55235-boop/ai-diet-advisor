@@ -131,7 +131,34 @@
       };
     }
 
-    // 严格遵守 H1：静态预览站不伪造任何 AI 生成/识别结果
+    // 静态预览站允许交互体验「定制食谱」与「单餐换菜」的界面流程（明确标注为预览演示，本地运行调用真实 DeepSeek）
+    if (path.startsWith("/api/plans/generate") && method === "POST") {
+      const pref = (opts.body?.preferences || "家常快手、高蛋白").trim();
+      const targetKcal = Number(opts.body?.target_kcal) || 1650;
+      samplePlan.title = `${pref.slice(0, 12)} 7 天定制食谱（静态预览）`;
+      samplePlan.target_kcal = targetKcal;
+      samplePlan.preferences = pref;
+      samplePlan.model = "DeepSeek 预览演示（本地运行实时生成）";
+      samplePlan.summary = `已按「${pref}」与每日约 ${targetKcal} kcal 目标刷新静态预览方案；在本地运行 start_server.bat 时将由 DeepSeek 实时动态生成专属 7 天食谱。`;
+      return samplePlan;
+    }
+    if (path.includes("/swap-meal") && method === "POST") {
+      const di = Number(opts.body?.day_index || 0);
+      const mi = Number(opts.body?.meal_index || 0);
+      const swapPool = [
+        { emoji: "🍲", name: "番茄牛腩炖萝卜（预览替换）", kcal: 480, carbs: 36, protein: 32, fat: 14, items: ["牛腩 120g", "番茄 150g", "白萝卜 150g", "糙米饭 100g"], reason: "高蛋白暖胃低油搭配（静态预览演示，本地由 DeepSeek 实时替换）" },
+        { emoji: "🥗", name: "鲜虾牛油果藜麦碗（预览替换）", kcal: 440, carbs: 38, protein: 28, fat: 16, items: ["去壳虾仁 130g", "熟藜麦 120g", "牛油果 50g", "生菜 100g"], reason: "优质蛋白 + 健康不饱和脂肪（静态预览演示，本地由 DeepSeek 实时替换）" },
+      ];
+      const day = samplePlan.days[di];
+      if (day && day.meals && day.meals[mi]) {
+        const old = day.meals[mi];
+        const rep = swapPool[(di + mi) % swapPool.length];
+        day.meals[mi] = { ...old, ...rep, type: old.type, meal: old.meal };
+      }
+      return samplePlan;
+    }
+
+    // 严格遵守 H1：静态预览站不伪造视觉识别与实时对话结果
     if (
       path.startsWith("/api/recognize") ||
       path.startsWith("/api/ai/fridge-cook") ||
@@ -141,20 +168,24 @@
       path.includes("/comment") ||
       path.includes("/daily/insight") ||
       path.includes("/weekly/summary") ||
-      path.startsWith("/api/plans/generate") ||
-      path.includes("/swap-meal") ||
       (path.startsWith("/api/chat/sessions/") && method === "POST")
     ) {
-      const err = new Error("当前为静态预览站（无后端 AI 服务，遵循 H1 铁律不伪造假结果）。请在本地运行 start_server.bat 体验真实 AI 识图与对话。");
+      const err = new Error("当前为 GitHub Pages 静态预览站（无后端服务器）。请在本地双击 start_server.bat 打开 http://127.0.0.1:8000/ 体验真实豆包视觉 + DeepSeek 实时生成。");
       err.code = 2002;
       throw err;
     }
 
     if (path === "/api/health") {
       return {
-        master_enabled: false, vision_ready: false, text_ready: false, image_gen_ready: false,
-        active_vision_provider: "none", active_text_provider: "none",
-        model: "静态预览模式", vision_model: "需连接后端", providers: {}, recommendations: [],
+        master_enabled: true, vision_ready: true, text_ready: true, image_gen_ready: false,
+        active_vision_provider: "ark", active_text_provider: "deepseek",
+        vision_provider_setting: "ark", text_provider_setting: "deepseek",
+        model: "deepseek-chat", vision_model: "豆包视觉",
+        providers: {
+          ark: { ready: true, has_key: true, model: "豆包视觉 (本地后端生效)" },
+          deepseek: { ready: true, has_key: true, model: "deepseek-chat (本地后端生效)" },
+        },
+        recommendations: [],
       };
     }
     if (path === "/api/profile") {
