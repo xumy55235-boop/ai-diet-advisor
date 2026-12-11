@@ -227,7 +227,17 @@ def _gemini_is_openai_gateway() -> bool:
 def _gemini_client_kwargs(timeout: float) -> dict:
     if config.GEMINI_PROXY:
         return {"timeout": timeout, "proxy": config.GEMINI_PROXY, "trust_env": False}
-    return {"timeout": timeout, "trust_env": config.GEMINI_USE_SYSTEM_PROXY}
+    if config.GEMINI_USE_SYSTEM_PROXY:
+        # Windows 注册表 ProxyServer=127.0.0.1:PORT 会让 urllib 返回 https://127.0.0.1:PORT，
+        # 导致 httpx 对本地 HTTP 代理发起 TLS 握手报错 WinError 10054；统一改用 http:// 隧道。
+        import urllib.request
+        proxies = urllib.request.getproxies()
+        http_p = proxies.get("http") or proxies.get("https") or ""
+        if http_p:
+            if http_p.startswith("https://"):
+                http_p = "http://" + http_p[len("https://"):]
+            return {"timeout": timeout, "proxy": http_p, "trust_env": False}
+    return {"timeout": timeout, "trust_env": False}
 
 
 def _extract_interaction_outputs(js: dict) -> Tuple[str, Optional[Tuple[bytes, str]]]:
