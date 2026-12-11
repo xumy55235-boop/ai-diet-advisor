@@ -174,6 +174,21 @@ def recognize_by_text(body: TextRecognizeIn, user: dict = Depends(current_user),
     }
 
 
+@router.post("/recognize/label")
+async def recognize_label(file: UploadFile = File(...), provider: str | None = None,
+                          user: dict = Depends(current_user), db: Session = Depends(get_db)):
+    """v0.8.0：AI 包装食品配料表 / 营养成分表红绿灯扫描。"""
+    raw = await file.read()
+    if not raw or len(raw) > 12 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="请上传不超过 12MB 的清晰配料表/营养成分表照片")
+    u = db.get(User, user["id"])
+    prof = ""
+    if u:
+        prof = f"身高{u.height or '-'}cm，体重{u.weight or '-'}kg，年龄{u.age or '-'}岁，目标：{u.goal or '维持'}"
+    result = ai.recognize_nutrition_label(raw, profile_text=prof, provider=provider)
+    return {"code": 0, "message": "配料表解析完成", "data": result}
+
+
 class RefineIn(BaseModel):
     instruction: str = Field(min_length=2, max_length=400)
     items: list | None = None

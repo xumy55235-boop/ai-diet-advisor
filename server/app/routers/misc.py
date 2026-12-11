@@ -222,3 +222,53 @@ class ProbeIn(BaseModel):
 def probe_ai_engine(body: ProbeIn, user: dict = Depends(current_user)):
     res = ai.probe_provider(body.provider)
     return {"code": 0, "message": "连通正常", "data": res}
+
+
+# ---------------- v0.8.0 新增：AI 冰箱余额配餐 & AI 食物深度对比 PK ----------------
+
+class FridgeCookIn(BaseModel):
+    ingredients: list[str] = Field(min_length=1, max_length=20)
+    tool: str = "不限（快手家常）"
+    meal_type: str = "晚"
+    remaining_kcal: float | None = None
+    provider: str | None = None
+
+
+@router.post("/ai/fridge-cook")
+def ai_fridge_cook(body: FridgeCookIn, user: dict = Depends(current_user), db: Session = Depends(get_db)):
+    """根据用户今日剩余热量预算 + 冰箱现有食材，由 AI 实时生成 2-3 道家常食谱。"""
+    from .reports import _day_rows, estimate_target_kcal
+    u = db.get(User, user["id"])
+    target = estimate_target_kcal(u)
+    today_rows = _day_rows(db, user["id"], dt.date.today())
+    eaten_kcal = sum(float(r.total_calories or 0) for r in today_rows)
+    eaten_pro = sum(float(r.total_protein or 0) for r in today_rows)
+    rem_kcal = body.remaining_kcal if body.remaining_kcal is not None else max(260.0, target - eaten_kcal)
+    target_pro = max(55.0, float(u.weight or 60) * (1.4 if (u and u.goal == "增肌") else 1.1))
+    rem_pro = max(18.0, min(48.0, target_pro - eaten_pro))
+    prof = f"身高{u.height or '-'}cm，体重{u.weight or '-'}kg，年龄{u.age or '-'}岁，健康目标：{u.goal or '维持'}" if u else "常规成人"
+    cleaned_ings = [str(x).strip() for x in body.ingredients if str(x).strip()]
+    if not cleaned_ings:
+        raise HTTPException(status_code=400, detail="请至少输入或选择一种手头食材")
+    data, _ = ai.fridge_cook_recommend(
+        prof, rem_kcal, rem_pro, cleaned_ings, body.tool, body.meal_type, provider=body.provider
+    )
+    data["remaining_kcal"] = round(rem_kcal, 1)
+    data["target_kcal"] = target
+    data["eaten_kcal"] = round(eaten_kcal, 1)
+    return {"code": 0, "message": "ok", "data": data}
+
+
+class FoodCompareIn(BaseModel):
+    food_a: dict
+    food_b: dict
+    provider: str | None = None
+
+
+@router.post("/ai/food-compare")
+def ai_food_compare(body: FoodCompareIn, user: dict = Depends(current_user), db: Session = Depends(get_db)):
+    """AI 营养师针对用户档案对比两种食物。"""
+    u = db.get(User, user["id"])
+    prof = f"身高{u.height or '-'}cm，体重{u.weight or '-'}kg，年龄{u.age or '-'}岁，健康目标：{u.goal or '维持'}" if u else "常规成人"
+    data, _ = ai.compare_foods_ai(prof, body.food_a, body.food_b, provider=body.provider)
+    return {"code": 0, "message": "ok", "data": data}

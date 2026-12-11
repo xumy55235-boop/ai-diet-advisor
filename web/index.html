@@ -70,7 +70,7 @@
   <section id="auth" class="auth hidden">
     <div class="auth-brand">
       <div class="auth-plate"><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#ic-mascot"/></svg></div>
-      <div class="auth-en">DIET · ADVISOR · AI STUDIO · v0.7</div>
+      <div class="auth-en">DIET · ADVISOR · AI STUDIO · v0.9</div>
       <h1>把每一餐<br/>吃得<em>明白</em>一点</h1>
       <div class="auth-rule"></div>
       <p>拍一张照片，AI 精准定位菜品、分量与营养结构；<br/>联动多模型引擎，按个人档案生成专属食谱与习惯建议。</p>
@@ -128,6 +128,10 @@
           <span class="tb-sub" id="pageSub"></span>
         </div>
         <div class="tb-right">
+          <button class="theme-chip" id="btnTheme" title="切换界面主题风格">
+            <span class="theme-swatch" id="themeSwatch"></span>
+            <span id="themeLabel">松柏图鉴</span>
+          </button>
           <button class="model-chip" id="btnTopEngine" title="点击配置或切换 AI 引擎">
             <span class="dot" id="topDot"></span>
             <span id="topEngineLabel">AI 引擎</span>
@@ -164,8 +168,10 @@
   </div>
   <input type="file" id="fileInput" accept="image/*" hidden />
   <input type="file" id="camInput" accept="image/*" capture="environment" hidden />
+  <input type="file" id="labelInput" accept="image/*" hidden />
 </div>
 <script src="js/api.js"></script>
+<script src="js/preview-shim.js"></script>
 <script src="js/cartoon.js"></script>
 <script src="js/app.js"></script>
 </body>

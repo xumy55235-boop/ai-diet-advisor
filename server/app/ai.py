@@ -799,3 +799,178 @@ def probe_provider(target: str) -> dict:
         reply = js["choices"][0]["message"]["content"].strip()
         return {"provider": "ark", "model": config.ARK_VISION_MODEL, "reply": reply[:60]}
     raise AIError(1001, "未知测试通道：%s" % target)
+
+
+# ---------------- v0.8.0 新增 AI 能力：配料表红绿灯扫描 / 冰箱余额配餐 / 食物对比 PK ----------------
+
+LABEL_VISION_SYSTEM = (
+    "你是专业食品营养成分表与配料表视觉解读助手。请仔细识别图片中的包装食品营养成分表和配料表，"
+    "若图片不是包装食品或模糊无法辨认，也请尽最大努力提取可见信息并在 summary 说明。"
+    "注意：只做营养与配料层面的生活参考，不做医疗诊断，不提及药物。"
+    "严格只输出合法 JSON（不要 Markdown 包裹），字段如下：\n"
+    '{"product_name":"食品名称","brand":"品牌或空","serving_size_g":100,"serving_desc":"每100克/每份35克",'
+    '"per_100g":{"calories":380,"protein":8.5,"fat":12.0,"carbs":58.0,"sugar":18.0,"sodium_mg":420,"fiber":3.2},'
+    '"nutri_grade":"C","score":62,'
+    '"traffic_lights":{"energy":"中","sugar":"高","fat":"中","sodium":"中"},'
+    '"highlights":["蛋白质含量尚可","含膳食纤维"],'
+    '"risk_flags":[{"name":"白砂糖/果葡糖浆","level":"warn","reason":"排在配料表前三位，添加糖偏高"}],'
+    '"advice":"减脂期建议控制在半份以内，搭配无糖茶饮或蛋白食物。",'
+    '"note":"AI 视觉识别与营养估算，仅供参考"}'
+)
+
+
+def recognize_nutrition_label(image_bytes: bytes, profile_text: str = "", provider: Optional[str] = None) -> dict:
+    """v0.8.0：AI 包装食品配料表 / 营养成分表红绿灯扫描仪。"""
+    _require_master()
+    vp = active_vision_provider(provider)
+    if vp == "none":
+        raise AIError(2002, "视觉 AI 服务未配置或已停用，无法扫描配料表")
+
+    raw = compress_image(image_bytes, max_side=1280, quality=88)
+    b64 = base64.b64encode(raw).decode()
+    user_txt = "请识别图中食品的营养成分表与配料表，按 JSON 返回 Nutri-Score(A-E)、红绿灯评级与风险配料。"
+    if profile_text:
+        user_txt += f"\n结合用户档案给出针对性建议：{profile_text}"
+
+    if vp == "gemini":
+        content, _ = _call_gemini_interaction(
+            model=config.GEMINI_MODEL,
+            system_instruction=LABEL_VISION_SYSTEM,
+            input_items=[
+                {"type": "text", "text": user_txt},
+                {"type": "image", "data": b64, "mime_type": "image/jpeg"},
+            ],
+            temperature=0.2,
+            max_tokens=1800,
+            timeout=config.VISION_TIMEOUT,
+        )
+        model_name, prov = config.GEMINI_MODEL, "gemini"
+    else:
+        payload = {
+            "model": config.ARK_VISION_MODEL,
+            "temperature": 0.2,
+            "messages": [
+                {"role": "system", "content": LABEL_VISION_SYSTEM},
+                {"role": "user", "content": [
+                    {"type": "text", "text": user_txt},
+                    {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + b64}},
+                ]},
+            ],
+        }
+        js = _post_openai_compat(
+            config.ARK_BASE_URL, config.ARK_API_KEY, payload, config.VISION_TIMEOUT, trust_env=False
+        )
+        content = js["choices"][0]["message"]["content"]
+        model_name, prov = config.ARK_VISION_MODEL, "ark"
+
+    obj = _extract_json(content)
+    p100 = obj.get("per_100g") or {}
+    # 若仅给出 kJ 则换算 kcal（1 kcal ≈ 4.184 kJ）
+    cal = float(p100.get("calories") or 0)
+    if cal > 1200 and cal < 4000 and not p100.get("is_kcal_confirmed"):
+        cal = round(cal / 4.184, 1)
+    serving_g = max(10.0, float(obj.get("serving_size_g") or 100))
+    grade = str(obj.get("nutri_grade") or "C").strip().upper()[:1]
+    if grade not in ("A", "B", "C", "D", "E"):
+        grade = "C"
+    norm = {
+        "product_name": str(obj.get("product_name") or "包装食品").strip(),
+        "brand": str(obj.get("brand") or "").strip(),
+        "serving_size_g": round(serving_g, 1),
+        "serving_desc": str(obj.get("serving_desc") or f"每 {int(serving_g)} 克"),
+        "per_100g": {
+            "calories": round(cal, 1),
+            "protein": round(float(p100.get("protein") or 0), 1),
+            "fat": round(float(p100.get("fat") or 0), 1),
+            "carbs": round(float(p100.get("carbs") or 0), 1),
+            "sugar": round(float(p100.get("sugar") or 0), 1),
+            "sodium_mg": round(float(p100.get("sodium_mg") or 0), 1),
+            "fiber": round(float(p100.get("fiber") or 0), 1),
+        },
+        "nutri_grade": grade,
+        "score": max(1, min(100, int(round(float(obj.get("score") or 65))))),
+        "traffic_lights": obj.get("traffic_lights") or {"energy": "中", "sugar": "中", "fat": "中", "sodium": "中"},
+        "highlights": obj.get("highlights") if isinstance(obj.get("highlights"), list) else [],
+        "risk_flags": obj.get("risk_flags") if isinstance(obj.get("risk_flags"), list) else [],
+        "advice": str(obj.get("advice") or "适量食用，注意控制当日总热量与添加糖。"),
+        "note": config.DIET_FOOTER,
+        "model": model_name,
+        "provider": prov,
+    }
+    return norm
+
+
+def fridge_cook_recommend(profile_text: str, remaining_kcal: float, remaining_protein: float,
+                          ingredients: list, tool: str, meal_type: str,
+                          provider: Optional[str] = None) -> Tuple[dict, str]:
+    """v0.8.0：AI 冰箱食材做菜 / 热量余额智能配餐。"""
+    sys_prompt = (
+        "你是资深家庭健康料理营养师。请根据用户今日剩余热量预算、手头冰箱食材和可用厨具，"
+        "设计 2 到 3 道真实可操作、少油少糖、贴合热量预算的家常快手食谱。"
+        "严禁医学诊断、药名或保健品推销。只输出严格合法 JSON（无 Markdown 围栏）：\n"
+        '{"budget_tip":"结合今日剩余热量的简短建议","recipes":['
+        '{"name":"菜名","emoji":"🍳","cook_time":"12分钟","difficulty":"新手友好","kcal":380,'
+        '"carbs":32,"protein":34,"fat":11,"match_reason":"高蛋白低脂，精准贴合今日热量余额",'
+        '"ingredients":["鸡胸肉 150g","西兰花 120g","鸡蛋 1个"],'
+        '"steps":["步骤1...","步骤2...","步骤3..."]}]}'
+    )
+    user_prompt = (
+        f"用户档案：{profile_text}\n"
+        f"本餐类型：{meal_type}\n"
+        f"今日剩余热量预算：约 {int(round(remaining_kcal))} kcal；建议本餐补充蛋白质约 {int(round(remaining_protein))} g\n"
+        f"手头现有食材：{', '.join(ingredients)}\n"
+        f"偏好厨具/做法：{tool or '不限（快手家常）'}\n"
+        "请确保每道菜热量不超过剩余预算（若剩余预算极低则控制在 250-350 kcal 轻负担区间）。"
+    )
+    raw_text, model_name, _ = _text_chat_with_meta(
+        sys_prompt, user_prompt, temperature=0.65, max_tokens=1600, provider=provider
+    )
+    obj = _extract_json(raw_text)
+    recipes = obj.get("recipes") if isinstance(obj.get("recipes"), list) else []
+    cleaned = []
+    for r in recipes[:3]:
+        kcal = max(80, int(round(float(r.get("kcal") or 320))))
+        cleaned.append({
+            "name": str(r.get("name") or "均衡快手餐"),
+            "emoji": str(r.get("emoji") or "🥗"),
+            "cook_time": str(r.get("cook_time") or "15分钟"),
+            "difficulty": str(r.get("difficulty") or "简单"),
+            "kcal": kcal,
+            "carbs": round(float(r.get("carbs") or 30), 1),
+            "protein": round(float(r.get("protein") or 22), 1),
+            "fat": round(float(r.get("fat") or 10), 1),
+            "match_reason": str(r.get("match_reason") or "贴合今日热量预算"),
+            "ingredients": r.get("ingredients") if isinstance(r.get("ingredients"), list) else ingredients,
+            "steps": r.get("steps") if isinstance(r.get("steps"), list) else ["食材洗净处理后少油快炒至熟即可。"],
+        })
+    return {
+        "budget_tip": str(obj.get("budget_tip") or f"结合剩余 {int(round(remaining_kcal))} kcal 预算，推荐以下高饱腹搭配。"),
+        "recipes": cleaned,
+        "model": model_name,
+        "disclaimer": config.DIET_FOOTER,
+    }, model_name
+
+
+def compare_foods_ai(profile_text: str, food_a: dict, food_b: dict,
+                     provider: Optional[str] = None) -> Tuple[dict, str]:
+    """v0.8.0：AI 食物深度对比 PK 点评。"""
+    sys_prompt = (
+        "你是专业饮食营养对比顾问。请基于用户健康目标，对两种食物的营养结构（热量、蛋白质、碳水、脂肪、GI、膳食纤维）做简洁专业的对比结论。"
+        "不做医疗诊断，不提及药物。只输出严格合法 JSON：\n"
+        '{"winner":"food_a 或 food_b 或 tie","winner_label":"更推荐：XXX","headline":"一句话核心结论",'
+        '"key_diffs":["差异点1","差异点2","差异点3"],'
+        '"best_for_a":"什么场景选食物A","best_for_b":"什么场景选食物B",'
+        '"swap_tip":"实际替换与分量建议"}'
+    )
+    user_prompt = (
+        f"用户档案：{profile_text}\n"
+        f"食物 A：{json.dumps(food_a, ensure_ascii=False)}\n"
+        f"食物 B：{json.dumps(food_b, ensure_ascii=False)}"
+    )
+    raw_text, model_name, _ = _text_chat_with_meta(
+        sys_prompt, user_prompt, temperature=0.5, max_tokens=800, provider=provider
+    )
+    obj = _extract_json(raw_text)
+    obj["model"] = model_name
+    obj["disclaimer"] = config.DIET_FOOTER
+    return obj, model_name

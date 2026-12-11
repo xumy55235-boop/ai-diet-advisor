@@ -41,6 +41,15 @@ const API = {
     if (provider) q.set("provider", provider);
     return this.req("/api/recognize?" + q.toString(), { method: "POST", form: fd });
   },
+  recognizeLabel(file, provider) {
+    const fd = new FormData();
+    fd.append("file", file);
+    const q = provider ? "?provider=" + encodeURIComponent(provider) : "";
+    return this.req("/api/recognize/label" + q, { method: "POST", form: fd });
+  },
+  fridgeCook(body) { return this.req("/api/ai/fridge-cook", { method: "POST", body }); },
+  compareFoods(body) { return this.req("/api/ai/food-compare", { method: "POST", body }); },
+  reportHeatmap(days) { return this.req("/api/reports/heatmap?days=" + (days || 28)); },
   recognizeText(description, mealType, provider) {
     return this.req("/api/recognize/text", { method: "POST", body: { description, meal_type: mealType || "午", provider } });
   },
@@ -68,6 +77,7 @@ const API = {
   },
   hotFoods(limit) { return this.req("/api/foods/hot?limit=" + (limit || 8)); },
   foodCategories() { return this.req("/api/foods/categories"); },
+  barcode(code) { return this.req("/api/foods/barcode/" + encodeURIComponent(code)); },
   changelogs() { return this.req("/api/changelogs"); },
 
   daily(date) { return this.req("/api/reports/daily" + (date ? "?date=" + date : "")); },

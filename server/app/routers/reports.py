@@ -251,3 +251,148 @@ def weekly_summary(end: str | None = None, provider: str | None = None,
     if config.DIET_FOOTER not in text:
         text += "\n" + config.DIET_FOOTER
     return {"code": 0, "message": "ok", "data": {"summary": text, "model": model_name, "days": lines}}
+
+
+@router.get("/heatmap")
+def report_heatmap(days: int = 28, user: dict = Depends(current_user), db: Session = Depends(get_db)):
+    """v0.8.0：28 天饮食自律热力图 + 五维营养健康雷达评分 + 真实记录成就徽章。"""
+    span = max(7, min(60, int(days or 28)))
+    today = dt.date.today()
+    start_d = today - dt.timedelta(days=span - 1)
+    start_dt = dt.datetime.combine(start_d, dt.time.min)
+    end_dt = dt.datetime.combine(today + dt.timedelta(days=1), dt.time.min)
+
+    u = db.get(User, user["id"])
+    target = estimate_target_kcal(u)
+    weight_kg = float(u.weight or 62.0) if u else 62.0
+    protein_goal = round(weight_kg * (1.4 if (u and u.goal == "增肌") else 1.1), 1)
+
+    rows = (
+        db.query(FoodRecord)
+        .filter(
+            FoodRecord.user_id == user["id"],
+            FoodRecord.record_time >= start_dt,
+            FoodRecord.record_time < end_dt,
+        )
+        .all()
+    )
+    by_day: dict[str, dict] = {}
+    for r in rows:
+        dk = r.record_time.date().isoformat()
+        cur = by_day.setdefault(dk, {"kcal": 0.0, "carbs": 0.0, "protein": 0.0, "fat": 0.0, "count": 0, "meals": set()})
+        cur["kcal"] += float(r.total_calories or 0)
+        cur["carbs"] += float(r.total_carbs or 0)
+        cur["protein"] += float(r.total_protein or 0)
+        cur["fat"] += float(r.total_fat or 0)
+        cur["count"] += 1
+        cur["meals"].add(r.meal_type or "加餐")
+
+    cells = []
+    streak = 0
+    best_streak = 0
+    cur_streak = 0
+    active_days = 0
+    on_target_days = 0
+
+    for i in range(span):
+        d = start_d + dt.timedelta(days=i)
+        dk = d.isoformat()
+        info = by_day.get(dk)
+        kcal = round(info["kcal"], 1) if info else 0.0
+        cnt = info["count"] if info else 0
+        ratio = round(kcal / target, 2) if (target and kcal > 0) else 0.0
+        if cnt == 0:
+            level = 0
+            cur_streak = 0
+        else:
+            active_days += 1
+            cur_streak += 1
+            best_streak = max(best_streak, cur_streak)
+            if 0.75 <= ratio <= 1.15:
+                level = 3  # 精准达标
+                on_target_days += 1
+            elif ratio > 1.15:
+                level = 4  # 超标偏高
+            elif ratio >= 0.45:
+                level = 2  # 适度记录
+            else:
+                level = 1  # 轻度记录
+        cells.append({
+            "date": dk,
+            "weekday": d.weekday(),
+            "calories": kcal,
+            "count": cnt,
+            "ratio": ratio,
+            "level": level,
+        })
+
+    # 计算截至今日（或昨日）的连续打卡天数
+    for c in reversed(cells):
+        if c["count"] > 0:
+            streak += 1
+        elif c["date"] == today.isoformat():
+            continue
+        else:
+            break
+
+    # 近 7 天五维营养雷达图评分（0-100）
+    recent7 = [by_day[c["date"]] for c in cells[-7:] if c["date"] in by_day]
+    if recent7:
+        n = len(recent7)
+        avg_kcal = sum(x["kcal"] for x in recent7) / n
+        avg_c = sum(x["carbs"] for x in recent7) / n
+        avg_p = sum(x["protein"] for x in recent7) / n
+        avg_f = sum(x["fat"] for x in recent7) / n
+        # 1. 热量平衡：越接近目标分越高
+        cal_diff = abs(avg_kcal - target) / max(1.0, target)
+        s_cal = int(max(30, min(98, round(100 - cal_diff * 95))))
+        # 2. 蛋白达标
+        s_pro = int(max(25, min(98, round(min(1.05, avg_p / max(1.0, protein_goal)) * 95))))
+        # 3. 碳水均衡（理想占比 45%-55%）
+        macro_kcal = max(1.0, avg_c * 4 + avg_p * 4 + avg_f * 9)
+        c_pct = (avg_c * 4) / macro_kcal
+        s_carb = int(max(30, min(96, round(100 - abs(c_pct - 0.50) * 180))))
+        # 4. 控脂表现（理想占比 20%-30%）
+        f_pct = (avg_f * 9) / macro_kcal
+        s_fat = int(max(30, min(96, round(100 - abs(f_pct - 0.25) * 210))))
+        # 5. 饮食规律（近 7 天活跃天数与三餐完整度）
+        avg_meals = sum(len(x["meals"]) for x in recent7) / n
+        s_reg = int(max(25, min(98, round((n / 7.0) * 55 + min(1.0, avg_meals / 3.0) * 43))))
+    else:
+        s_cal = s_pro = s_carb = s_fat = s_reg = 0
+
+    radar = [
+        {"key": "cal", "label": "热量平衡", "score": s_cal},
+        {"key": "pro", "label": "蛋白充足", "score": s_pro},
+        {"key": "carb", "label": "碳水均衡", "score": s_carb},
+        {"key": "fat", "label": "控脂表现", "score": s_fat},
+        {"key": "reg", "label": "饮食规律", "score": s_reg},
+    ]
+    overall = round(sum(x["score"] for x in radar) / 5) if recent7 else 0
+
+    total_records = db.query(FoodRecord).filter(FoodRecord.user_id == user["id"]).count()
+    badges = [
+        {"id": "first_meal", "icon": "📸", "name": "初次识食", "desc": "完成第 1 次饮食记录", "unlocked": total_records >= 1},
+        {"id": "streak3", "icon": "🔥", "name": "三日自律", "desc": "连续记录饮食达 3 天", "unlocked": best_streak >= 3},
+        {"id": "protein_pro", "icon": "💪", "name": "蛋白达人", "desc": "近7日蛋白评分 ≥ 75", "unlocked": s_pro >= 75},
+        {"id": "balance_master", "icon": "⚖️", "name": "黄金配比", "desc": "热量精准达标 ≥ 3 天", "unlocked": on_target_days >= 3},
+        {"id": "collector10", "icon": "🌿", "name": "食光档案", "desc": "累计记录餐食 ≥ 10 笔", "unlocked": total_records >= 10},
+        {"id": "radar80", "icon": "🏆", "name": "全能食神", "desc": "五维综合分 ≥ 80", "unlocked": overall >= 80},
+    ]
+
+    return {
+        "code": 0,
+        "message": "ok",
+        "data": {
+            "days": cells,
+            "target_kcal": target,
+            "active_days": active_days,
+            "on_target_days": on_target_days,
+            "streak": streak,
+            "best_streak": best_streak,
+            "total_records": total_records,
+            "radar": radar,
+            "overall_score": overall,
+            "badges": badges,
+        },
+    }

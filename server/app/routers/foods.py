@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
-"""内置食物热量库：搜索、热门、分类、详情；更新记录（公开读取）。"""
+"""内置食物热量库：搜索、热门、分类、详情；开源 Open Food Facts 条形码查营养；更新记录。"""
+import re
+
+import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
@@ -63,6 +66,71 @@ def categories(db: Session = Depends(get_db)):
     data = [{"name": k, "count": out[k]} for k in order if k in out]
     data += [{"name": k, "count": v} for k, v in out.items() if k not in order]
     return {"code": 0, "message": "ok", "data": data}
+
+
+@router.get("/foods/barcode/{code}")
+def barcode_lookup(code: str):
+    """联动开源 Open Food Facts API v2：按 EAN/UPC 条形码查询商品营养、Nutri-Score 与 NOVA 加工等级。"""
+    clean = re.sub(r"\D+", "", code or "")
+    if len(clean) < 6 or len(clean) > 18:
+        raise HTTPException(status_code=400, detail="请输入 6–18 位有效商品条形码（如 6901285991219）")
+    url = (
+        f"https://world.openfoodfacts.org/api/v2/product/{clean}.json"
+        "?fields=product_name,product_name_zh,brands,quantity,serving_size,"
+        "image_front_small_url,nutriscore_grade,nova_group,nutriments,ingredients_text_zh,ingredients_text"
+    )
+    try:
+        with httpx.Client(timeout=12, trust_env=False, headers={"User-Agent": "AI-Diet-Advisor/0.9"}) as client:
+            res = client.get(url)
+            js = res.json()
+    except Exception:
+        raise HTTPException(
+            status_code=502,
+            detail="Open Food Facts 开源库暂不可达，可直接用首页「🏷️ 扫配料表」拍照识别营养成分表",
+        )
+    if js.get("status") != 1 or not js.get("product"):
+        raise HTTPException(
+            status_code=404,
+            detail=f"开源库暂未收录条形码 {clean}，建议直接用首页「🏷️ 扫配料表」拍照识别",
+        )
+    p = js["product"]
+    n = p.get("nutriments") or {}
+    kcal = float(n.get("energy-kcal_100g") or (float(n.get("energy-kj_100g") or 0) / 4.184) or 0)
+    grade = str(p.get("nutriscore_grade") or "").strip().upper()
+    if grade not in ("A", "B", "C", "D", "E"):
+        grade = ""
+    nova = p.get("nova_group")
+    nova_desc = {
+        1: "1 级 · 未加工或微加工天然食物",
+        2: "2 级 · 烹饪基础原料",
+        3: "3 级 · 常规加工食品",
+        4: "4 级 · 超加工食品（建议控制频率）",
+    }.get(int(nova), "") if str(nova or "").isdigit() else ""
+    return {
+        "code": 0,
+        "message": "ok",
+        "data": {
+            "barcode": clean,
+            "name": (p.get("product_name_zh") or p.get("product_name") or f"条码商品 {clean}").strip(),
+            "brand": (p.get("brands") or "").strip(),
+            "quantity": (p.get("quantity") or p.get("serving_size") or "100g").strip(),
+            "image": p.get("image_front_small_url") or "",
+            "nutriscore": grade,
+            "nova_group": int(nova) if str(nova or "").isdigit() else None,
+            "nova_desc": nova_desc,
+            "per_100g": {
+                "calories": round(kcal, 1),
+                "carbs": round(float(n.get("carbohydrates_100g") or 0), 1),
+                "protein": round(float(n.get("proteins_100g") or 0), 1),
+                "fat": round(float(n.get("fat_100g") or 0), 1),
+                "sugar": round(float(n.get("sugars_100g") or 0), 1),
+                "sodium_mg": round(float(n.get("sodium_100g") or 0) * 1000, 1),
+                "fiber": round(float(n.get("fiber_100g") or 0), 1),
+            },
+            "ingredients": (p.get("ingredients_text_zh") or p.get("ingredients_text") or "").strip()[:300],
+            "source": "Open Food Facts 开源食品数据库",
+        },
+    }
 
 
 @router.get("/foods/{fid}")
