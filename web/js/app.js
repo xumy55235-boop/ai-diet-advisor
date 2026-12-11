@@ -1239,7 +1239,7 @@ async function viewHomeV6() {
           <div class="scan-copy">
             <span class="kicker">CORE FEATURE · 01</span>
             <h2>拍一张，<br/>把这一餐<em>看明白</em>。</h2>
-            <p>多模态视觉识别菜品、克数与 2D 空间坐标，支持 AI 对话微调分量，还能一键用 Nano Banana 生成手绘餐食插画。</p>
+            <p>豆包视觉识别菜品、克数与 2D 空间坐标，DeepSeek 提供对话微调、定制食谱与营养点评，支持原图与手绘卡通预览。</p>
             <div class="scan-actions">
               <button class="btn primary" id="btnCam">拍照识别 <span>→</span></button>
               <button class="btn ghost" id="btnPick">从相册选</button>
@@ -1248,7 +1248,7 @@ async function viewHomeV6() {
             <div class="scan-foot">
               <span>视觉：${esc(providerShortName(state.aiHealth?.active_vision_provider, "AI"))}</span>
               <span>·</span>
-              <a id="lnkSwitchModel" style="text-decoration:underline">切换 Gemini / 豆包</a>
+              <a id="lnkSwitchModel" style="text-decoration:underline">AI 引擎设置</a>
             </div>
           </div>
         </div>
