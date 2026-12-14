@@ -17,7 +17,14 @@ const API = {
     let payload;
     if (form) payload = form;
     else if (body !== undefined) { headers["Content-Type"] = "application/json"; payload = JSON.stringify(body); }
-    const res = await fetch(this.base + path, { method, headers, body: payload });
+    let res;
+    try {
+      res = await fetch(this.base + path, { method, headers, body: payload });
+    } catch (netErr) {
+      const err = new Error("网络连接失败，请检查网络或本地后端服务后重试（已为你保留当前输入内容）");
+      err.code = 2001;
+      throw err;
+    }
     let js;
     try { js = await res.json(); } catch (e) { throw new Error("服务器返回异常"); }
     if (js.code !== 0) {
@@ -95,6 +102,7 @@ const API = {
   newSession() { return this.req("/api/chat/sessions", { method: "POST", body: {} }); },
   session(id) { return this.req("/api/chat/sessions/" + id); },
   sendMsg(id, content, tag) { return this.req("/api/chat/sessions/" + id + "/messages", { method: "POST", body: { content, tag } }); },
+  agentRun(content, history) { return this.req("/api/chat/agent", { method: "POST", body: { content, history } }); },
   delSession(id) { return this.req("/api/chat/sessions/" + id, { method: "DELETE" }); },
 
   collects(type) { return this.req("/api/collects" + (type ? "?type=" + encodeURIComponent(type) : "")); },

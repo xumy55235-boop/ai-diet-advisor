@@ -279,6 +279,7 @@ async function enterApp() {
   await pullRemoteHealth();
   const start = new URLSearchParams(location.search).get("v");
   go(["home", "food", "plan", "report", "chat", "history", "collect", "settings"].includes(start) ? start : "home");
+  setTimeout(maybeShowOnboarding, 500);
 }
 
 function bindNav() {
@@ -377,8 +378,29 @@ async function recognizeFile(file) {
     toast(`识别完成（用时 ${Math.max(1, Math.round((Date.now() - t0) / 1000))} 秒）`);
   } catch (err) {
     loading(false);
-    URL.revokeObjectURL(url);
-    toast(err.message);
+    // 断网或识别失败时不丢弃用户已选照片，提供友好异常恢复卡片（重试 / 改用文字记餐 / 手动补录）
+    const { close } = openSheet(`
+      <div class="sheet-head">
+        <div><span class="kicker">RECOVERY · 识别异常处理</span><h3>⚠️ 拍照识别暂时未成功</h3></div>
+        <button class="sheet-x" id="rfX">×</button>
+      </div>
+      <div style="display:flex;gap:14px;align-items:center;margin-top:12px">
+        <img src="${esc(url)}" alt="已选餐食照片" style="width:88px;height:88px;border-radius:16px;object-fit:cover;border:1px solid var(--line);flex:none"/>
+        <div class="err-recover-card" style="margin:0;flex:1">
+          <b>${esc(err.message || "网络连接失败或图片不够清晰")}</b>
+          <div>已为你保留这张餐食照片，不会丢失操作进度。你可以直接重试，或切换文字/图鉴快速补录。</div>
+          <div class="erc-actions">
+            <button class="btn sm primary" id="rfRetry">🔄 重新识别这张照片</button>
+            <button class="btn sm ghost" id="rfText">🎙️ 改用语音/文字记餐</button>
+            <button class="btn sm ghost" id="rfAtlas">🥗 去食物图鉴补录</button>
+          </div>
+        </div>
+      </div>
+    `, true);
+    $("#rfX").onclick = () => { URL.revokeObjectURL(url); close(); };
+    $("#rfRetry").onclick = () => { URL.revokeObjectURL(url); close(); recognizeFile(file); };
+    $("#rfText").onclick = () => { URL.revokeObjectURL(url); close(); openTextRecognizeSheet(); };
+    $("#rfAtlas").onclick = () => { URL.revokeObjectURL(url); close(); go("food"); };
   }
 }
 
@@ -2478,7 +2500,11 @@ async function sendChat() {
     await loadSession(state.sid);
   } catch (e) {
     $("#typing")?.remove();
-    toast(e.message);
+    // 异常/断网时保留用户已输入内容，不丢失、不崩溃
+    q.value = text;
+    q.focus();
+    msgs.insertAdjacentHTML("beforeend", `<div class="err-recover-card"><b>⚠️ 发送失败：${esc(e.message)}</b>已为你将刚才的问题保留在输入框中，恢复网络后可直接点击发送重试。</div>`);
+    msgs.scrollTop = msgs.scrollHeight;
   } finally {
     $("#btnSend").disabled = false;
   }
@@ -2743,6 +2769,7 @@ async function viewSettings() {
       <div class="card">
         <h3>AI 引擎、后台与系统支持</h3>
         <div class="list" style="margin-top:6px">
+          <a id="lnkOnboard"><span><b>🧭 新手引导与示例数据</b>（首次使用 3 步快速上手）</span><span class="muted">打开引导 →</span></a>
           <a id="lnkMetab"><span><b>🔬 科学代谢计算实验室</b>（BMR / TDEE / 宏量 DRI 测算）</span><span class="muted">立即测算 →</span></a>
           <a id="lnkEngine"><span><b>✨ AI 智能服务状态</b>（视觉识图与营养推理通道检测）</span><span class="muted">查看与自检 →</span></a>
           <a id="lnkAdmin" href="/admin/" target="_blank"><span><b>🛠️ 管理后台</b>（/admin 数据看板与六大模块）</span><span class="muted">${u.role === "admin" ? "直接进入" : "打开后台登录页"} ↗</span></a>
@@ -2786,6 +2813,7 @@ async function viewSettings() {
   };
 
   $("#lnkEngine").onclick = openAiEngineModal;
+  if ($("#lnkOnboard")) $("#lnkOnboard").onclick = openOnboardingSheet;
   if ($("#lnkMetab")) $("#lnkMetab").onclick = openMetabolismCalcSheet;
   $$("#settingsThemeGallery .theme-opt").forEach((b) => b.onclick = () => {
     applyTheme(b.dataset.themeId);
@@ -4044,7 +4072,6 @@ function robot3dSvg() {
   </svg>`;
 }
 
-let floatChatSid = null;
 let floatChatMsgs = [];
 
 function initRobotFloat() {
@@ -4063,6 +4090,27 @@ function initRobotFloat() {
   };
 }
 
+function renderAgentTraceHtml(steps) {
+  if (!steps || !steps.length) return "";
+  const toolLabels = {
+    get_today_nutrition: "查询今日营养",
+    search_food_catalog: "检索食物库",
+    log_food_meal: "写入饮食记录",
+    add_water_intake: "更新饮水打卡",
+    get_weekly_summary: "汇总近7日趋势",
+  };
+  return `<details class="agent-trace" open>
+    <summary>🤖 Agent 自主调用了 ${steps.length} 个本地工具 ⌄</summary>
+    <div class="at-list">
+      ${steps.map((s) => `
+        <div class="at-step">
+          <span class="at-badge ${s.mutated ? "write" : ""}">Step ${s.step} · ${esc(toolLabels[s.tool] || s.tool)}</span>
+          <span>${esc(s.summary || "")}</span>
+        </div>`).join("")}
+    </div>
+  </details>`;
+}
+
 async function openRobotFloatWin(prefill = "") {
   const win = $("#robotFloatWin");
   if (!win) return;
@@ -4071,70 +4119,46 @@ async function openRobotFloatWin(prefill = "") {
     <div class="rfw-head">
       <div class="rfw-bot">${robot3dSvg()}</div>
       <div class="rfw-title">
-        <b>AI 营养陪伴官</b>
-        <small>独立悬浮窗 · 饮食与生活习惯辅助</small>
+        <b>AI 饮食健康 Agent</b>
+        <small>自主调用工具 · 查热量 / 记饮食 / 打卡喝水</small>
       </div>
-      <button id="rfwNew" title="开启新对话">＋</button>
+      <button id="rfwNew" title="清空当前对话">＋</button>
       <button id="rfwClose" title="收起悬浮窗">×</button>
     </div>
-    <div class="rfw-msgs" id="rfwMsgs">
-      <div class="rfw-msg"><div class="rfw-b">你好呀！我是你的随身 AI 营养陪伴官。可以随时问我今天的饮食搭配、减脂加餐或运动补水建议~</div></div>
-    </div>
+    <div class="rfw-msgs" id="rfwMsgs"></div>
     <div class="rfw-chips" id="rfwChips">
-      <button data-q="结合我今天的记录，晚餐吃什么更轻盈？">晚餐吃什么？</button>
-      <button data-q="今天蛋白质和碳水比例合理吗？">蛋白够不够？</button>
-      <button data-q="下午有点饿想吃零食，推荐低负担加餐">低卡加餐推荐</button>
+      <button data-q="帮我查一下今天还剩多少热量，顺便记一杯无糖拿铁（126千卡）">查余额+记拿铁</button>
+      <button data-q="帮我打卡喝水 500ml，并看看近 7 天蛋白质达标吗？">喝水500ml+周复盘</button>
+      <button data-q="查一下鸡胸肉和糙米饭的热量，给我推荐今晚怎么吃">查食物+晚餐推荐</button>
     </div>
     <div class="rfw-input">
-      <input id="rfwInput" placeholder="输入饮食或健康习惯问题，回车发送…" value="${esc(prefill)}" />
+      <input id="rfwInput" placeholder="试试说：查今天剩余热量并帮我打卡喝水 250ml…" value="${esc(prefill)}" />
       <button class="btn sm primary" id="rfwSend">发送</button>
     </div>
-    <div class="rfw-foot">本内容仅为生活参考，不做医疗诊断，不替代医生面诊</div>
+    <div class="rfw-foot">模型自主决定工具调用与结束时机 · 仅作生活参考，不替代医生面诊</div>
   `;
 
   $("#rfwClose").onclick = () => win.classList.add("hidden");
-
-  const ensureFloatSession = async () => {
-    if (floatChatSid) return floatChatSid;
-    const list = await API.sessions().catch(() => []);
-    if (list && list.length && list[0].id) {
-      floatChatSid = list[0].id;
-    } else {
-      const ns = await API.newSession();
-      floatChatSid = ns.id;
-    }
-    return floatChatSid;
-  };
 
   const paintMsgs = () => {
     const box = $("#rfwMsgs");
     if (!box) return;
     if (!floatChatMsgs.length) {
-      box.innerHTML = `<div class="rfw-msg"><div class="rfw-b">你好呀！我是你的随身 AI 营养陪伴官。可以随时问我今天的饮食搭配、减脂加餐或运动补水建议~</div></div>`;
+      box.innerHTML = `<div class="rfw-msg"><div class="rfw-b">你好呀！我是能<b>自主调用本地数据库工具</b>的 AI 饮食健康 Agent。\n\n你可以直接吩咐我：\n• “查今天还剩多少热量，顺便记一杯无糖拿铁”\n• “帮我打卡喝水 500ml，再分析下这周蛋白够不够”</div></div>`;
     } else {
       box.innerHTML = floatChatMsgs.map((m) => `
         <div class="rfw-msg ${m.role === "user" ? "user" : ""}">
-          <div class="rfw-b">${esc(m.content)}</div>
+          <div class="rfw-b">${m.steps ? renderAgentTraceHtml(m.steps) : ""}${esc(m.content)}</div>
         </div>`).join("");
     }
     box.scrollTop = box.scrollHeight;
   };
+  paintMsgs();
 
-  try {
-    const sid = await ensureFloatSession();
-    const data = await API.session(sid);
-    floatChatMsgs = (data && data.messages) ? [...data.messages] : [];
+  $("#rfwNew").onclick = () => {
+    floatChatMsgs = [];
     paintMsgs();
-  } catch (e) { paintMsgs(); }
-
-  $("#rfwNew").onclick = async () => {
-    try {
-      const ns = await API.newSession();
-      floatChatSid = ns.id;
-      floatChatMsgs = [];
-      paintMsgs();
-      toast("已开启新悬浮对话");
-    } catch (e) { toast(e.message); }
+    toast("已重置 Agent 悬浮对话");
   };
 
   const doSend = async () => {
@@ -4142,19 +4166,25 @@ async function openRobotFloatWin(prefill = "") {
     const txt = (inp.value || "").trim();
     if (!txt) return;
     inp.value = "";
+    const hist = floatChatMsgs.slice(-6).map((m) => ({ role: m.role, content: m.content }));
     floatChatMsgs.push({ role: "user", content: txt });
-    floatChatMsgs.push({ role: "ai", content: "正在结合你的饮食档案思考…" });
+    floatChatMsgs.push({ role: "ai", content: "🤖 Agent 正在规划步骤并调用本地工具…" });
     paintMsgs();
     $("#rfwSend").disabled = true;
     try {
-      const sid = await ensureFloatSession();
-      const res = await API.sendMsg(sid, txt);
+      const res = await API.agentRun(txt, hist);
       floatChatMsgs.pop();
-      floatChatMsgs.push({ role: "ai", content: res.reply || "已收到你的问题。" });
+      floatChatMsgs.push({ role: "ai", content: res.reply || "已完成处理。", steps: res.steps || [] });
       paintMsgs();
+      if (res.mutated) {
+        toast("🤖 Agent 已自动更新你的饮食/饮水数据！");
+        if (state.view === "home") refreshHome();
+      }
     } catch (e) {
       floatChatMsgs.pop();
-      floatChatMsgs.push({ role: "ai", content: e.message || "发送失败，请稍后重试" });
+      // 异常时保留用户输入，支持一键重试
+      inp.value = txt;
+      floatChatMsgs.push({ role: "ai", content: `⚠️ ${e.message || "网络异常，请重试"}（已保留你的输入内容，可直接点击发送重试）` });
       paintMsgs();
     } finally {
       $("#rfwSend").disabled = false;
@@ -4168,6 +4198,57 @@ async function openRobotFloatWin(prefill = "") {
     doSend();
   });
   if (prefill) $("#rfwInput").focus();
+}
+
+/* ---------------- 首次使用冷启动新手引导（Onboarding） ---------------- */
+function maybeShowOnboarding() {
+  const uid = API.user?.id || "guest";
+  const key = "ha_onboard_done_" + uid;
+  if (localStorage.getItem(key)) return;
+  localStorage.setItem(key, "1");
+  openOnboardingSheet();
+}
+
+function openOnboardingSheet() {
+  const { close } = openSheet(`
+    <div class="sheet-head">
+      <div><span class="kicker">WELCOME · 3 步快速上手</span><h3>👋 欢迎使用 AI 饮食健康顾问</h3></div>
+      <button class="sheet-x" id="obX">×</button>
+    </div>
+    <p class="muted" style="margin:6px 0 10px">用 AI 解决每天“吃多少、怎么搭、营养够不够”的真实烦恼，30 秒带你走通主流程：</p>
+    <div class="onboard-steps">
+      <div class="ob-step">
+        <div class="ob-num">1</div>
+        <div><b>拍照 / 语音 / 扫配料表快速记餐</b><small>点首页虚线大按钮拍一餐，或扫零食配料表、条形码，AI 自动拆解热量与三大营养素</small></div>
+      </div>
+      <div class="ob-step">
+        <div class="ob-num">2</div>
+        <div><b>点右下角 3D 机器人，体验自主饮食 Agent</b><small>直接对它说“查今天剩余热量并记一杯无糖拿铁”，模型将自主调用数据库工具帮你完成</small></div>
+      </div>
+      <div class="ob-step">
+        <div class="ob-num">3</div>
+        <div><b>查看 BMI 风险报告、五维雷达与 7 天食谱</b><small>自动生成营养评分、28 天自律热力图、身材趋势预测与高清 PNG 饮食海报</small></div>
+      </div>
+    </div>
+    <div class="row" style="gap:10px;margin-top:14px;flex-wrap:wrap">
+      <button class="btn ghost" id="obSeed" style="flex:1">✨ 一键导入今日示例餐食</button>
+      <button class="btn primary" id="obGo" style="flex:1">开始体验 →</button>
+    </div>
+  `);
+  $("#obX").onclick = close;
+  $("#obGo").onclick = close;
+  $("#obSeed").onclick = async () => {
+    try {
+      await API.createRecord([
+        { name: "香煎鸡胸肉", portion: 140, unit: "克", calories: 186, carbs: 0.7, protein: 34.4, fat: 5.0 },
+        { name: "糙米饭", portion: 150, unit: "克", calories: 166, carbs: 34.5, protein: 3.9, fat: 1.4 },
+        { name: "蒜蓉西兰花", portion: 160, unit: "克", calories: 54, carbs: 10.5, protein: 4.5, fat: 0.6 },
+      ], guessMeal());
+      close();
+      toast("已导入示例均衡餐，首页热量环与报告已实时更新！");
+      refreshHome();
+    } catch (e) { toast(e.message); }
+  };
 }
 
 /* ---------------- 启动 ---------------- */

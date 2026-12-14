@@ -2148,3 +2148,45 @@ html[data-theme="night"] .rfw-head { background: linear-gradient(120deg, #1b3327
   .robot-fab svg { width: 44px; height: 44px; }
   .robot-float-win { right: 12px; left: 12px; width: auto; bottom: 82px; height: 64dvh; }
 }
+
+/* ==========================================================================
+   v1.2.0 Agent 工具调用轨迹卡片 / 首次冷启动引导 / 异常断网恢复卡片
+   ========================================================================== */
+.agent-trace {
+  margin-bottom: 6px; padding: 8px 10px; border-radius: 12px;
+  background: var(--lime-soft); border: 1px solid var(--sage); font-size: 11px; color: var(--ink-2);
+}
+html[data-theme="night"] .agent-trace { background: rgba(30, 168, 97, .12); border-color: var(--line-2); }
+.agent-trace summary {
+  cursor: pointer; font-weight: 700; color: var(--pine); list-style: none;
+  display: flex; align-items: center; gap: 6px;
+}
+.agent-trace summary::-webkit-details-marker { display: none; }
+.at-list { display: grid; gap: 5px; margin-top: 7px; padding-top: 6px; border-top: 1px dashed var(--line-2); }
+.at-step { display: flex; align-items: flex-start; gap: 6px; line-height: 1.45; }
+.at-badge {
+  flex: none; padding: 1px 6px; border-radius: 99px; font-size: 9.5px; font-weight: 700;
+  background: var(--paper); color: var(--pine); border: 1px solid var(--line-2);
+}
+.at-badge.write { background: #fff0e2; color: #b85d19; border-color: #f3cba6; }
+
+.err-recover-card {
+  margin-top: 10px; padding: 12px 14px; border-radius: 16px;
+  background: #fff5f4; border: 1px solid #f5c6c2; color: #8c2c24; font-size: 12.5px;
+}
+html[data-theme="night"] .err-recover-card { background: rgba(214, 69, 65, .14); border-color: rgba(214, 69, 65, .35); color: #f6b2ac; }
+.err-recover-card b { display: block; margin-bottom: 4px; font-size: 13px; }
+.err-recover-card .erc-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+
+.onboard-steps { display: grid; gap: 10px; margin: 12px 0; }
+.ob-step {
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px;
+  border-radius: 16px; background: var(--paper-2); border: 1px solid var(--line);
+}
+.ob-num {
+  width: 30px; height: 30px; border-radius: 50%; flex: none;
+  background: var(--pine); color: #fff; font-family: var(--display);
+  font-weight: 800; display: grid; place-items: center; font-size: 14px;
+}
+.ob-step b { display: block; font-size: 13.5px; color: var(--ink); }
+.ob-step small { display: block; font-size: 11.5px; color: var(--ink-2); margin-top: 2px; }

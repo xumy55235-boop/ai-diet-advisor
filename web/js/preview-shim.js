@@ -171,6 +171,52 @@
       return samplePlan;
     }
 
+    if (path === "/api/chat/agent" && method === "POST") {
+      const q = (opts.body?.content || "").trim();
+      const steps = [];
+      let mutated = false;
+      const eaten = sampleRecords.reduce((a, r) => a + r.calories, 0);
+      const remain = Math.max(0, 1700 + 210 - eaten);
+      steps.push({
+        step: 1, tool: "get_today_nutrition", args: {}, mutated: false,
+        summary: `查询今日营养：已摄入 ${eaten} kcal，剩余预算 ${remain} kcal`,
+      });
+      if (/拿铁|记|吃/.test(q)) {
+        sampleRecords.push({
+          id: Date.now(), meal: "加餐", meal_type: "加餐", time: new Date().toTimeString().slice(0, 5),
+          date: today, image_path: null, calories: 126, carbs: 14, protein: 7, fat: 4.5,
+          items: [{ name: "无糖拿铁", portion: 300, unit: "毫升", calories: 126, carbs: 14, protein: 7, fat: 4.5 }],
+        });
+        mutated = true;
+        steps.push({
+          step: steps.length + 1, tool: "log_food_meal", args: { name: "无糖拿铁", meal_type: "加餐", calories: 126 }, mutated: true,
+          summary: "写入今日加餐记录：无糖拿铁（126 kcal）",
+        });
+      }
+      if (/喝水|饮水|ml/.test(q)) {
+        const m = q.match(/(\d+)\s*ml/i);
+        const addMl = m ? Number(m[1]) : 500;
+        const hKey = "ha_health_1";
+        const hh = JSON.parse(localStorage.getItem(hKey) || '{"water":{}}');
+        hh.water = hh.water || {};
+        hh.water[today] = Math.min(4000, Number(hh.water[today] || 1250) + addMl);
+        localStorage.setItem(hKey, JSON.stringify(hh));
+        mutated = true;
+        steps.push({
+          step: steps.length + 1, tool: "add_water_intake", args: { ml: addMl }, mutated: true,
+          summary: `更新饮水记录：+${addMl} ml（今日累计 ${hh.water[today]} ml）`,
+        });
+      }
+      if (/7\s*天|周|蛋白/.test(q)) {
+        steps.push({
+          step: steps.length + 1, tool: "get_weekly_summary", args: {}, mutated: false,
+          summary: "汇总近 7 日数据：活跃 7 天，日均 1480 kcal，日均蛋白 89g",
+        });
+      }
+      const reply = `已通过自主工具链为你完成查询与处理：\n• 今日最新剩余预算约 ${Math.max(0, 1700 + 210 - sampleRecords.reduce((a, r) => a + r.calories, 0))} kcal；\n${mutated ? "• 已自动同步更新到首页热量与体征卡片；\n" : ""}• 建议下一餐优先补充优质蛋白与深色绿叶菜，保持全天水分充足。\n\n本内容仅为生活参考，不能替代医生面诊，身体不适持续请及时就医。`;
+      return { reply, steps, mutated };
+    }
+
     if (path.startsWith("/api/chat/sessions/") && path.endsWith("/messages") && method === "POST") {
       const sid = Number(path.split("/")[4]);
       const sess = previewSessions.find((x) => x.id === sid) || previewSessions[0];

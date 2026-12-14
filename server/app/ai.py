@@ -964,3 +964,155 @@ def compare_foods_ai(profile_text: str, food_a: dict, food_b: dict,
     obj["model"] = model_name
     obj["disclaimer"] = config.DIET_FOOTER
     return obj, model_name
+
+
+# ---------------- v1.2.0 进阶核心：模型驱动 Tool-Calling 饮食健康 Agent ----------------
+
+AGENT_TOOLS_SCHEMA = [
+    {
+        "type": "function",
+        "function": {
+            "name": "get_today_nutrition",
+            "description": "查询用户今日已摄入热量、剩余热量预算、碳水/蛋白质/脂肪克数、饮水量和运动消耗。",
+            "parameters": {"type": "object", "properties": {}, "required": []},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_food_catalog",
+            "description": "在本地食物热量库中按关键词查询某食物每100克的热量、碳水、蛋白质、脂肪和GI值。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "keyword": {"type": "string", "description": "食物名称关键词，如 鸡胸肉、拿铁、糙米饭"}
+                },
+                "required": ["keyword"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "log_food_meal",
+            "description": "当用户明确要求帮忙记录一餐或某样食物时，将其写入今日饮食数据库。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string", "description": "食物或菜品名称"},
+                    "meal_type": {"type": "string", "enum": ["早", "午", "晚", "加餐"], "description": "餐次"},
+                    "portion": {"type": "number", "description": "份量克数或毫升数，如 150"},
+                    "unit": {"type": "string", "description": "单位，如 克/毫升/份"},
+                    "calories": {"type": "number", "description": "估算总热量 kcal"},
+                    "carbs": {"type": "number", "description": "碳水克数"},
+                    "protein": {"type": "number", "description": "蛋白质克数"},
+                    "fat": {"type": "number", "description": "脂肪克数"},
+                },
+                "required": ["name", "meal_type", "calories"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "add_water_intake",
+            "description": "当用户要求打卡喝水或追加饮水量时，增加今日饮水毫升数。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "ml": {"type": "integer", "description": "本次饮水毫升数，如 250 或 500"}
+                },
+                "required": ["ml"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_weekly_summary",
+            "description": "查询用户近 7 天的日均热量、日均蛋白质与记录活跃天数。",
+            "parameters": {"type": "object", "properties": {}, "required": []},
+        },
+    },
+]
+
+
+def run_diet_agent(user_message: str, profile_text: str, tool_executor,
+                   history: Optional[list] = None) -> dict:
+    """v1.2.0：模型自主规划与多步工具调用 Agent 闭环（最多 4 轮工具调用，严格遵循 H1 与 H4）。"""
+    _require_master()
+    if not deepseek_ready():
+        raise AIError(2002, "AI 营养分析引擎未配置或已停用")
+
+    system_prompt = (
+        "你是用户的随身「AI 饮食健康 Agent」。你可以自主判断是否需要调用工具查询用户真实数据或执行记录操作，"
+        "也可以连续调用多个工具后再综合回答。\n"
+        f"当前用户档案：{profile_text}\n"
+        "工作原则：\n"
+        "1. 涉及“今天吃了多少/还剩多少热量/喝了多少水/近7天表现”时，先调用查询工具获取真实数据，严禁臆测数字。\n"
+        "2. 用户明确说“帮我记一杯XX/记录一下XX/打卡喝水XX”时，主动调用对应写入工具完成落库，并在回答中反馈写入结果。\n"
+        "3. 严格遵守健康生活助手边界：不做疾病诊断、不开药、不给剂量，回答简洁清晰、分点可执行。"
+    )
+
+    messages = [{"role": "system", "content": system_prompt}]
+    for h in (history or [])[-6:]:
+        role = "user" if h.get("role") == "user" else "assistant"
+        messages.append({"role": role, "content": str(h.get("content", ""))[:300]})
+    messages.append({"role": "user", "content": user_message})
+
+    steps = []
+    mutated = False
+
+    for step_idx in range(4):
+        payload = {
+            "model": config.TEXT_MODEL,
+            "temperature": 0.4,
+            "max_tokens": 1000,
+            "messages": messages,
+            "tools": AGENT_TOOLS_SCHEMA,
+            "tool_choice": "auto",
+        }
+        js = _post_openai_compat(config.TEXT_BASE_URL, config.TEXT_API_KEY, payload, 65, trust_env=False)
+        msg = js["choices"][0]["message"]
+        tcalls = msg.get("tool_calls") or []
+        if not tcalls:
+            final_text = (msg.get("content") or "已完成分析。").strip()
+            safe_text, _ = safe_guard(final_text)
+            return {"reply": safe_text, "steps": steps, "mutated": mutated}
+
+        messages.append(msg)
+        for tc in tcalls[:4]:
+            fn = tc.get("function") or {}
+            fname = fn.get("name", "")
+            raw_args = fn.get("arguments") or "{}"
+            try:
+                args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
+            except Exception:
+                args = {}
+            res_obj, is_mut, summary_txt = tool_executor(fname, args)
+            if is_mut:
+                mutated = True
+            steps.append({
+                "step": len(steps) + 1,
+                "tool": fname,
+                "args": args,
+                "summary": summary_txt,
+                "mutated": is_mut,
+            })
+            messages.append({
+                "role": "tool",
+                "tool_call_id": tc.get("id", f"call_{step_idx}"),
+                "content": json.dumps(res_obj, ensure_ascii=False),
+            })
+
+    # 若第 4 轮仍在调工具，强制收尾总结
+    payload = {
+        "model": config.TEXT_MODEL,
+        "temperature": 0.4,
+        "max_tokens": 900,
+        "messages": messages + [{"role": "user", "content": "请基于以上工具返回的真实数据，直接给出最终清晰建议。"}],
+    }
+    js = _post_openai_compat(config.TEXT_BASE_URL, config.TEXT_API_KEY, payload, 60, trust_env=False)
+    final_text = (js["choices"][0]["message"].get("content") or "已完成全部工具查询与处理。").strip()
+    safe_text, _ = safe_guard(final_text)
+    return {"reply": safe_text, "steps": steps, "mutated": mutated}
