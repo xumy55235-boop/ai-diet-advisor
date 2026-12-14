@@ -70,14 +70,14 @@
   <section id="auth" class="auth hidden">
     <div class="auth-brand">
       <div class="auth-plate real-plate"><img src="assets/foods/brand_hero.jpg" alt="健康轻食餐盘" /></div>
-      <div class="auth-en">DIET · ADVISOR · STUDIO · v1.1</div>
+      <div class="auth-en">DIET · ADVISOR · STUDIO · v1.2</div>
       <h1>把每一餐<br/>吃得<em>明白</em>一点</h1>
       <div class="auth-rule"></div>
       <p>拍一张照片，AI 精准定位菜品、分量与营养结构；<br/>结合个人身体档案，实时生成专属食谱与健康习惯建议。</p>
       <ul class="brand-points">
         <li>AI 智能视觉识别 + 2D 菜品空间热量标签 + 对话微调</li>
         <li>视觉识图 + 营养推理双通道协同，响应快速稳定</li>
-        <li>全栈 SQL Server 跨端同步；只谈饮食作息，不做诊断、不开药</li>
+        <li>本地 SQLite 持久化存储；只谈饮食作息，不做诊断、不开药</li>
       </ul>
     </div>
     <div class="auth-card">
@@ -90,7 +90,7 @@
         <label class="field" id="nickField" style="display:none"><span>昵称</span><input id="nick" placeholder="怎么称呼你" /></label>
         <label class="field"><span>密码</span><input id="pwd" type="password" required minlength="6" placeholder="至少 6 位" /></label>
         <button class="btn primary block" id="authSubmit" type="submit">登录</button>
-        <p class="hint" id="authHint">演示账号：demo / demo123（管理员：admin / admin123）</p>
+        <p class="hint" id="authHint">管理员：admin / admin123 ｜ 演示账号：demo / demo123（支持点击上方「注册」新建账号）</p>
         <p class="err" id="authErr"></p>
       </form>
     </div>

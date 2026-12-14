@@ -110,11 +110,13 @@
   }
 
   let authState = kvGet("auth_state", null);
-  // 首次安装或从旧版升级时，默认以管理员账号登录
-  if (!authState || !kvGet("admin_default_v122", false)) {
-    authState = { loggedIn: true, account: "admin" };
+  // 首次打开（或更新到此版本后首次打开）与电脑端保持一致：先展示登录/注册页，由用户自行登录、切换账号或注册
+  if (!authState || !kvGet("first_login_screen_v123", false)) {
+    authState = { loggedIn: false, account: "" };
     kvSet("auth_state", authState);
-    kvSet("admin_default_v122", true);
+    kvSet("first_login_screen_v123", true);
+    localStorage.removeItem("ha_admin_token");
+    localStorage.removeItem("ha_admin_user");
   }
 
   const publicUser = (u) => {
