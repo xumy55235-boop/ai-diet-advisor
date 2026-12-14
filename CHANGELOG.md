@@ -3,6 +3,14 @@
 格式：版本号 · 日期 · 类型（feature / fix / ui / docs / chore）· 说明。
 每次更新需同时在仓库本文件与后台管理系统「更新记录」中登记。
 
+## v1.2.1 · 2026-12-14 · fix / ui
+- **修复 Android 手机端拍照识别无反应缺陷**：
+  - 在 `MainActivity.kt` 中补齐 `FileProvider` + `MediaStore.EXTRA_OUTPUT` 相机输出配置，并新增原生拍照桥接 `AndroidDietDB.takePhoto`（自动校正 EXIF 旋转并压缩至 ≤1024px JPEG）与原生后台 HTTP 通道 `httpPostAsync`（彻底绕开 WebView `file://` CORS 限制），确保拍完照即刻触发 AI 视觉识餐并返回热量与营养结构。
+  - Android 端 `preview-shim.js` 补全图片 Canvas 压缩与缩略图落库，并补齐单餐 AI 点评、AI 今日洞察、AI 对话微调、编辑分量与周总结等接口。
+- **修复手机端记录页右侧裁切并清晰分离功能**：
+  - 修复 `.shell` 与 `.ref-home-grid` 在移动端 `1fr` 轨道被子元素撑宽导致卡片右侧被裁切的问题（全面改用 `minmax(0, 1fr)` + `min-width: 0`）。
+  - 手机端「记录」页在 7 日日历下方新增 **「🍽️ 饮食记录」「💪 体征打卡」「✨ 发现与速查」** 三个即时切换分组（桌面端仍保留全量双栏 Bento 布局），大幅提升小屏可读性与操作效率。
+
 ## v1.2.0 · 2026-12-14 · feature / ui
 - 升级模型驱动的 **AI 饮食健康 Agent（Tool-Calling 智能体闭环）**（`POST /api/chat/agent`）：
   - 后端内置 5 项本地数据库工具（`get_today_nutrition` 查询今日营养、`search_food_catalog` 检索标准食物库、`log_food_meal` 自主写入饮食记录、`add_water_intake` 打卡饮水、`get_weekly_summary` 汇总 7 日趋势），由大模型自主决定工具调用顺序与何时结束（最多 4 轮安全防护 + H4 非医疗安全审查）。

@@ -5,9 +5,23 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const round = (n, d = 0) => Number(n || 0).toFixed(d);
+const mediaSrc = (p) => {
+  if (!p) return "";
+  return /^(data:|blob:|https?:|file:|\/)/i.test(p) ? p : "/" + p;
+};
+function dataUrlToFile(dataUrl, filename = "meal.jpg") {
+  const arr = String(dataUrl).split(",");
+  const mime = (arr[0].match(/:(.*?);/) || [])[1] || "image/jpeg";
+  const bstr = atob(arr[1] || "");
+  let n = bstr.length;
+  const u8 = new Uint8Array(n);
+  while (n--) u8[n] = bstr.charCodeAt(n);
+  return new File([u8], filename, { type: mime });
+}
 
 const state = {
   view: "home",
+  homeSubTab: "diet", // 手机端记录页分组：diet(饮食记录) / vitals(体征打卡) / discover(发现与速查)
   selectedDate: null, // YYYY-MM-DD，null 表示今日
   daily: null,
   dailyInsight: null,
@@ -352,14 +366,49 @@ async function refreshHome() {
 }
 
 /* ---------------- 图片选择与 AI 识别（拍照 / 相册 / AI 一句话记餐） ---------------- */
+async function recognizeLabelFile(f) {
+  loading(true, "AI 正在解读配料表与营养成分表…", "提取能量、糖、钠、添加剂并评定 Nutri-Score 红绿灯等级");
+  try {
+    const res = await API.recognizeLabel(f);
+    loading(false);
+    openLabelResultSheet(res);
+  } catch (err) {
+    loading(false);
+    toast(err.message || "配料表识别失败");
+  }
+}
+
+window.__onAndroidPhoto = function (mode, ok, errMsg) {
+  if (!ok) {
+    if (errMsg) toast(errMsg);
+    return;
+  }
+  try {
+    const dataUrl = window.AndroidDietDB && window.AndroidDietDB.consumeLastPhoto ? window.AndroidDietDB.consumeLastPhoto() : "";
+    if (!dataUrl || !dataUrl.startsWith("data:image")) {
+      return toast("未获取到拍摄照片，请重试或改用相册选图");
+    }
+    const file = dataUrlToFile(dataUrl, `meal_${Date.now()}.jpg`);
+    if (mode === "label") recognizeLabelFile(file);
+    else recognizeFile(file);
+  } catch (e) {
+    toast("处理照片失败：" + (e.message || "请重试"));
+  }
+};
+
 function pickImage(useCamera = false) {
+  if (useCamera && window.AndroidDietDB && typeof window.AndroidDietDB.takePhoto === "function") {
+    window.AndroidDietDB.takePhoto("meal");
+    return;
+  }
   const input = useCamera ? ($("#camInput") || $("#fileInput")) : $("#fileInput");
   input.value = "";
   input.onchange = () => {
     const f = input.files && input.files[0];
     if (!f) return;
-    if (!f.type.startsWith("image/")) return toast("请选择图片文件");
-    if (f.size > 10 * 1024 * 1024) return toast("图片超过 10MB，请压缩后重试");
+    const isImg = !f.type || f.type.startsWith("image/") || /\.(jpe?g|png|webp|heic|bmp)$/i.test(f.name || "");
+    if (!isImg) return toast("请选择图片文件");
+    if (f.size > 30 * 1024 * 1024) return toast("图片超过 30MB，请压缩后重试");
     recognizeFile(f);
   };
   input.click();
@@ -495,8 +544,8 @@ function renderResult(rec, localUrl, note) {
   $("#pageKicker").textContent = "AI RECOGNITION RESULT";
   let currentRec = rec;
   let items = (rec.items || []).map((it, i) => ({ ...it, _i: i, _base: Math.max(1, Number(it.portion) || 100) }));
-  const photoUrl = localUrl || (rec.image_path ? "/" + rec.image_path : "");
-  let illustUrl = rec.illustration_path ? "/" + rec.illustration_path : "";
+  const photoUrl = localUrl || mediaSrc(rec.image_path);
+  let illustUrl = mediaSrc(rec.illustration_path);
   const meta = rec.ai_meta || {};
   const score = meta.health_score || 82;
 
@@ -1156,7 +1205,7 @@ async function viewHomeV6() {
 
   // 如果当日有带图 AI 识别餐食，首屏识别舞台直接展示真实识别照片与 AR 标签！
   const latestPhotoMeal = [...rows].reverse().find((r) => r.image_path);
-  const heroImg = latestPhotoMeal ? "/" + latestPhotoMeal.image_path : "assets/meal-demo.jpg";
+  const heroImg = latestPhotoMeal ? mediaSrc(latestPhotoMeal.image_path) : "assets/meal-demo.jpg";
   const heroTags = latestPhotoMeal && (latestPhotoMeal.items || []).length
     ? latestPhotoMeal.items.slice(0, 3).map((it, idx) =>
         `<div class="ar-tag ar${idx + 1}"><i>0${idx + 1}</i><b>${esc(it.name)}</b><span>${round(it.calories)} kcal</span></div>`
@@ -1192,8 +1241,10 @@ async function viewHomeV6() {
   ];
   const habitsDone = habitDefs.filter((x) => habitsMap[x.k]).length;
 
+  const subTab = state.homeSubTab || "diet";
+
   $("#view").innerHTML = `
-    <section class="home-v6">
+    <section class="home-v6 sub-${subTab}">
       <!-- 1:1 顶部搜索食物胶囊栏 + 连续打卡（参考图 1 & 4） -->
       <div class="ref-top-search">
         <div class="ref-search-pill">
@@ -1204,8 +1255,18 @@ async function viewHomeV6() {
         <div class="ref-streak-pill" title="已连续打卡">🔥 <b>${streak}</b> 天</div>
       </div>
 
-      <!-- 1:1 吉祥物「食物扭蛋机」横幅（参考图 1 & 3） -->
-      <div class="gacha-banner" id="btnGachaBanner">
+      <!-- 1:1 圆形 7 日日历条（参考图 2 左） -->
+      ${buildCircleWeekStrip(curISO)}
+
+      <!-- 手机端功能分离切换条（桌面端自动隐藏，展示双栏全量 Bento） -->
+      <div class="mobile-home-tabs" id="mobileHomeTabs">
+        <button type="button" data-hsub="diet" class="${subTab === "diet" ? "active" : ""}">🍽️ 饮食记录</button>
+        <button type="button" data-hsub="vitals" class="${subTab === "vitals" ? "active" : ""}">💪 体征打卡</button>
+        <button type="button" data-hsub="discover" class="${subTab === "discover" ? "active" : ""}">✨ 发现与速查</button>
+      </div>
+
+      <!-- 1:1 吉祥物「食物扭蛋机」横幅（手机端归入「发现与速查」，桌面端置顶展示） -->
+      <div class="gacha-banner hsec-discover" id="btnGachaBanner">
         <img class="gacha-photo-thumb" src="assets/foods/cute_plate.jpg" alt="今日菜单" />
         <div class="gb-txt">
           <b>今天不知道吃什么？</b>
@@ -1214,12 +1275,9 @@ async function viewHomeV6() {
         <span class="gb-go">去抽取 →</span>
       </div>
 
-      <!-- 1:1 圆形 7 日日历条（参考图 2 左） -->
-      ${buildCircleWeekStrip(curISO)}
-
-      <!-- 主内容两栏：手机端 1:1 单列垂直流，电脑端双栏 Bento -->
+      <!-- 主内容两栏：手机端按 3 大分组清晰分离，电脑端双栏 Bento -->
       <div class="ref-home-grid">
-        <div class="ref-col-left">
+        <div class="ref-col-left hsec-diet">
           <!-- 1:1「饮食 & 运动」热量公式卡（参考图 1 左） -->
           <div class="formula-card">
             <div class="formula-head">
@@ -1305,7 +1363,7 @@ async function viewHomeV6() {
               ${rows.length ? rows.map((r) => `
                 <div class="meal-row">
                   ${(r.illustration_path || r.image_path)
-                    ? `<img src="/${esc(r.illustration_path || r.image_path)}" alt=""/>`
+                    ? `<img src="${esc(mediaSrc(r.illustration_path || r.image_path))}" alt=""/>`
                     : `<img class="real-food-img" src="${foodPhoto(r.items?.[0]?.name || "", r.meal)}" alt="" loading="lazy"/>`}
                   <div class="grow">
                     <div class="name">${esc((r.items || []).map((i) => i.name).join("、") || "未命名餐食")}</div>
@@ -1327,8 +1385,8 @@ async function viewHomeV6() {
         </div>
 
         <div class="ref-col-right">
-          <!-- 1:1 复古薄荷绿半圆体重秤刻度仪表盘（参考图 3 右） -->
-          <div class="scale-card">
+          <!-- 1:1 复古薄荷绿半圆体重秤刻度仪表盘（手机端归入「体征打卡」） -->
+          <div class="scale-card hsec-vitals">
             <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:4px">
               <span class="kicker">WEIGHT SCALE · 体重监测</span>
               <button class="mini-link" id="btnWeight">记录体重 ›</button>
@@ -1350,8 +1408,8 @@ async function viewHomeV6() {
             </button>
           </div>
 
-          <!-- 1:1 2×2 图示体征卡片（参考图 4 左 & 右） -->
-          <div class="bento-2x2">
+          <!-- 1:1 2×2 图示体征卡片（手机端归入「体征打卡」） -->
+          <div class="bento-2x2 hsec-vitals">
             <div class="bento-tile" id="tileWater">
               <div class="bt-top"><b>喝水</b><button class="bt-plus" id="btnWaterAdd" title="喝一杯 +250ml">+</button></div>
               <div class="bt-val">${waterMl}<small>毫升</small></div>
@@ -1379,8 +1437,8 @@ async function viewHomeV6() {
             </div>
           </div>
 
-          <!-- 冰箱余额大厨快捷卡 -->
-          <div class="fridge-banner" id="btnFridgeBanner">
+          <!-- 冰箱余额大厨快捷卡（手机端归入「发现与速查」） -->
+          <div class="fridge-banner hsec-discover" id="btnFridgeBanner">
             <div class="fb-l">
               <div class="fb-ic">🧊</div>
               <div>
@@ -1391,8 +1449,8 @@ async function viewHomeV6() {
             <span class="btn sm primary">配餐 →</span>
           </div>
 
-          <!-- AI 今日洞察与营养师（辅助） -->
-          <div class="card ai-insight-card" id="insightCard" style="margin-top:14px">
+          <!-- AI 今日洞察与营养师（手机端归入「发现与速查」） -->
+          <div class="card ai-insight-card hsec-discover" id="insightCard" style="margin-top:14px">
             <div class="row" style="justify-content:space-between;align-items:center">
               <div style="display:flex;align-items:center;gap:9px">
                 <img class="real-food-img sm circle" src="assets/foods/brand_hero.jpg" alt="今日洞察" />
@@ -1413,8 +1471,8 @@ async function viewHomeV6() {
             </div>
           </div>
 
-          <!-- 1:1 参考图 3 左侧 3D 机器人伴侣卡：点击直接弹出独立悬浮对话窗 -->
-          <div class="robot-hero-card" id="btnHomeRobot">
+          <!-- 1:1 参考图 3 左侧 3D 机器人伴侣卡（手机端归入「发现与速查」） -->
+          <div class="robot-hero-card hsec-discover" id="btnHomeRobot">
             <div class="robot-hero-copy">
               <span class="rh-kicker">AI 营养陪伴官 · 辅助功能</span>
               <h3>你的随身饮食小助手</h3>
@@ -1426,8 +1484,8 @@ async function viewHomeV6() {
         </div>
       </div>
 
-      <!-- 底部保留热量速查（桌面与手机均可直达） -->
-      <div class="card fs-card" style="margin-top:16px">
+      <!-- 底部保留热量速查（手机端归入「发现与速查」，桌面端直接展示） -->
+      <div class="card fs-card hsec-discover" style="margin-top:16px">
         <div class="fs-head"><h3>热量速查 · 单品加餐一键补录</h3><span class="fs-count" id="fsCount2">65 FOODS</span></div>
         <div class="fs-input">
           <input id="foodQ" placeholder="搜食物，如 米饭 / 鸡胸肉 / 拿铁 / 小笼包" />
@@ -1440,9 +1498,19 @@ async function viewHomeV6() {
     </section>`;
 
   // 事件绑定
+  $$("#mobileHomeTabs button").forEach((b) => b.onclick = () => {
+    const next = b.dataset.hsub || "diet";
+    state.homeSubTab = next;
+    const sec = $(".home-v6");
+    if (sec) {
+      sec.classList.remove("sub-diet", "sub-vitals", "sub-discover");
+      sec.classList.add("sub-" + next);
+    }
+    $$("#mobileHomeTabs button").forEach((x) => x.classList.toggle("active", x.dataset.hsub === next));
+  });
   $("#btnCam").onclick = () => pickImage(true);
   $("#btnPick").onclick = () => pickImage(false);
-  if ($("#topQuickScan")) $("#topQuickScan").onclick = () => pickImage(false);
+  if ($("#topQuickScan")) $("#topQuickScan").onclick = () => pickImage(true);
   if ($("#topQuickSearch")) {
     $("#topQuickSearch").onkeydown = (e) => {
       if (e.key === "Enter") {
@@ -2148,7 +2216,7 @@ async function renderDaily() {
           <div style="margin-top:8px">
             ${rows.length ? rows.map((r) => `
               <div class="meal-row">
-                ${(r.illustration_path || r.image_path) ? `<img src="/${esc(r.illustration_path || r.image_path)}" alt=""/>` : `<img class="real-food-img sm" src="${foodPhoto(r.items?.[0]?.name || "", r.meal)}" alt="" loading="lazy"/>`}
+                ${(r.illustration_path || r.image_path) ? `<img src="${esc(mediaSrc(r.illustration_path || r.image_path))}" alt=""/>` : `<img class="real-food-img sm" src="${foodPhoto(r.items?.[0]?.name || "", r.meal)}" alt="" loading="lazy"/>`}
                 <div class="grow">
                   <div class="name">${esc(r.meal)} · ${esc((r.items || []).map((i) => i.name).join("、"))}</div>
                   <div class="meta">${esc(r.time)} · 蛋白 ${round(r.protein || 0, 1)}g</div>
@@ -2559,7 +2627,7 @@ async function viewHistory() {
         return `<div class="day-head"><b>${d}</b><i></i><span>${round(kcal)} kcal</span></div>
           <div class="card">${arr.map((r) => `
             <div class="meal-row">
-              ${(r.illustration_path || r.image_path) ? `<img src="/${esc(r.illustration_path || r.image_path)}" alt=""/>` : `<div class="food-emoji">🍽️</div>`}
+              ${(r.illustration_path || r.image_path) ? `<img src="${esc(mediaSrc(r.illustration_path || r.image_path))}" alt=""/>` : `<div class="food-emoji">🍽️</div>`}
               <div class="grow">
                 <div class="name">${esc((r.items || []).map((i) => i.name).join("、"))}</div>
                 <div class="meta"><span class="meal-badge">${esc(r.meal_type || "加餐")}</span> ${esc((r.record_time || "").slice(11, 16))} · 蛋白 ${round(r.total.protein, 1)}g · 碳水 ${round(r.total.carbs, 1)}g</div>
