@@ -95,6 +95,19 @@
     })),
   };
 
+  const previewSessions = [
+    {
+      id: 1,
+      title: "今日饮食结构与晚餐建议",
+      updated_at: today + " 12:30",
+      messages: [
+        { role: "user", content: "结合我今天吃过的食物，看看蛋白质和膳食纤维够不够？" },
+        { role: "ai", content: "① 生活习惯分析：你今天早餐和午餐共摄入约 738 kcal，蛋白质 36.8g，整体偏清淡但晚餐建议再补充优质蛋白与深色绿叶菜。\n② 可执行建议：晚餐可选择清蒸鱼或鸡胸肉 120–150g，搭配蒜蓉西兰花或菠菜 200g，主食选半碗糙米或蒸红薯，睡前 3 小时结束进食。\n③ 风险提示：若出现持续胃肠不适或头晕乏力，请及时线下就医。\n\n本内容仅为生活参考，不能替代医生面诊，身体不适持续请及时就医。" },
+      ],
+    },
+  ];
+  let nextPreviewSid = 2;
+
   const origReq = API.req.bind(API);
   API.req = async function (path, opts = {}) {
     const method = (opts.method || "GET").toUpperCase();
@@ -158,7 +171,21 @@
       return samplePlan;
     }
 
-    // 严格遵守 H1：静态预览站不伪造视觉识别与实时对话结果
+    if (path.startsWith("/api/chat/sessions/") && path.endsWith("/messages") && method === "POST") {
+      const sid = Number(path.split("/")[4]);
+      const sess = previewSessions.find((x) => x.id === sid) || previewSessions[0];
+      const q = (opts.body?.content || "").trim();
+      if (sess) {
+        if (sess.title.startsWith("新对话") && q) sess.title = q.slice(0, 14);
+        sess.updated_at = today + " " + new Date().toTimeString().slice(0, 5);
+        sess.messages.push({ role: "user", content: q });
+        const reply = `① 结合你的档案与今日饮食记录，针对「${q.slice(0, 20)}」的日常分析：建议关注三餐热量均衡与蛋白质摄入，避免单餐高油高糖。\n② 可执行改善方案：每餐先吃蔬菜和优质蛋白，主食替换为 1/3 粗粮杂豆；全天分次饮水 1800ml 以上，饭后轻松散步 15 分钟。\n③ 风险提示：若身体出现持续不适，请尽快前往正规医院面诊。\n\n（当前为静态预览站演示回复，本地运行将调用实时 AI 营养分析引擎）\n本内容仅为生活参考，不能替代医生面诊，身体不适持续请及时就医。`;
+        sess.messages.push({ role: "ai", content: reply });
+        return { reply, session: { id: sess.id, title: sess.title, updated_at: sess.updated_at } };
+      }
+    }
+
+    // 严格遵守 H1：静态预览站不伪造视觉识别结果
     if (
       path.startsWith("/api/recognize") ||
       path.startsWith("/api/ai/fridge-cook") ||
@@ -167,8 +194,7 @@
       path.includes("/illustrate") ||
       path.includes("/comment") ||
       path.includes("/daily/insight") ||
-      path.includes("/weekly/summary") ||
-      (path.startsWith("/api/chat/sessions/") && method === "POST")
+      path.includes("/weekly/summary")
     ) {
       const err = new Error("当前为静态预览站（无后端服务器）。请在本地双击 start_server.bat 打开 http://127.0.0.1:8000/ 体验真实 AI 识图与对话。");
       err.code = 2002;
@@ -284,7 +310,33 @@
     if (path.startsWith("/api/plans/current")) return samplePlan;
     if (path.startsWith("/api/plans")) return [samplePlan];
     if (path.startsWith("/api/collects")) return [];
-    if (path.startsWith("/api/chat/sessions")) return [];
+    if (path === "/api/chat/sessions" && method === "POST") {
+      const nowTime = new Date().toTimeString().slice(0, 5);
+      const ns = {
+        id: nextPreviewSid++,
+        title: `新对话 · ${nowTime}`,
+        updated_at: `${today} ${nowTime}`,
+        messages: [],
+      };
+      previewSessions.unshift(ns);
+      return { id: ns.id, title: ns.title, updated_at: ns.updated_at };
+    }
+    if (path.startsWith("/api/chat/sessions/") && method === "DELETE") {
+      const sid = Number(path.split("/").pop());
+      const idx = previewSessions.findIndex((x) => x.id === sid);
+      if (idx >= 0) previewSessions.splice(idx, 1);
+      return {};
+    }
+    if (path.startsWith("/api/chat/sessions/") && method === "GET") {
+      const sid = Number(path.split("/").pop());
+      const sess = previewSessions.find((x) => x.id === sid) || previewSessions[0];
+      return sess
+        ? { session: { id: sess.id, title: sess.title, updated_at: sess.updated_at }, messages: sess.messages }
+        : { session: { id: 0, title: "新对话", updated_at: today }, messages: [] };
+    }
+    if (path === "/api/chat/sessions") {
+      return previewSessions.map((x) => ({ id: x.id, title: x.title, updated_at: x.updated_at }));
+    }
     if (path.startsWith("/api/health-state")) return { weights: [{ date: isoShift(-6), weight: 66.2 }, { date: today, weight: 65.0 }], targetWeight: 62.0, water: { [today]: 1250 }, exercises: {}, checkins: [today], fasting: { plan: "16:8", start: null } };
     if (path.startsWith("/api/changelogs")) {
       return [

@@ -69,8 +69,8 @@
   <!-- 登录 -->
   <section id="auth" class="auth hidden">
     <div class="auth-brand">
-      <div class="auth-plate"><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#ic-mascot"/></svg></div>
-      <div class="auth-en">DIET · ADVISOR · AI STUDIO · v1.0</div>
+      <div class="auth-plate real-plate"><img src="assets/foods/brand_hero.jpg" alt="健康轻食餐盘" /></div>
+      <div class="auth-en">DIET · ADVISOR · STUDIO · v1.1</div>
       <h1>把每一餐<br/>吃得<em>明白</em>一点</h1>
       <div class="auth-rule"></div>
       <p>拍一张照片，AI 精准定位菜品、分量与营养结构；<br/>结合个人身体档案，实时生成专属食谱与健康习惯建议。</p>
@@ -100,8 +100,8 @@
   <section id="shell" class="shell hidden">
     <aside class="sidebar">
       <div class="side-brand">
-        <span class="brand-mark sm">食</span>
-        <div><b>饮食健康顾问</b><small>AI DIET ADVISOR</small></div>
+        <img class="brand-photo" src="assets/foods/brand_hero.jpg" alt="饮食健康顾问" />
+        <div><b>饮食健康顾问</b><small>DIET ADVISOR</small></div>
       </div>
       <nav class="side-nav">
         <a data-view="home" class="active"><svg><use href="#ic-home"/></svg><span class="nv"><b>今日饮食</b><small>AI RECOGNIZE</small></span></a>
@@ -160,6 +160,10 @@
       </button>
     </nav>
   </section>
+
+  <!-- 全局 3D 机器人悬浮入口与独立悬浮对话窗 -->
+  <button id="robotFab" class="robot-fab hidden" title="点击与 AI 营养师悬浮对话" aria-label="AI 营养师悬浮窗"></button>
+  <div id="robotFloatWin" class="robot-float-win hidden" aria-label="AI 营养师独立悬浮窗"></div>
 
   <!-- 全局浮层（手机底部抽屉 / 桌面居中模态） -->
   <div id="toast" class="toast"></div>

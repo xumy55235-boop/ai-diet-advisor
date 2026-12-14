@@ -273,6 +273,7 @@ async function enterApp() {
   $("#tbDate").textContent = String(now.getMonth() + 1).padStart(2, "0") + "." + String(now.getDate()).padStart(2, "0");
   $("#tbWeek").textContent = "周" + "日一二三四五六"[now.getDay()];
   bindNav();
+  initRobotFloat();
   refreshAiStatus();
   API.profile().then((p) => { state.profile = p; }).catch(() => { });
   await pullRemoteHealth();
@@ -1183,7 +1184,7 @@ async function viewHomeV6() {
 
       <!-- 1:1 吉祥物「食物扭蛋机」横幅（参考图 1 & 3） -->
       <div class="gacha-banner" id="btnGachaBanner">
-        <svg class="gacha-mascot" viewBox="0 0 200 200" aria-hidden="true"><use href="#ic-mascot"/></svg>
+        <img class="gacha-photo-thumb" src="assets/foods/cute_plate.jpg" alt="今日菜单" />
         <div class="gb-txt">
           <b>今天不知道吃什么？</b>
           <small>${greet}，${esc(nick)}！来「食物扭蛋机」按剩余 ${remain} kcal 抽取你的今日菜单吧~</small>
@@ -1283,7 +1284,7 @@ async function viewHomeV6() {
                 <div class="meal-row">
                   ${(r.illustration_path || r.image_path)
                     ? `<img src="/${esc(r.illustration_path || r.image_path)}" alt=""/>`
-                    : `<div class="food-emoji">🍽️</div>`}
+                    : `<img class="real-food-img" src="${foodPhoto(r.items?.[0]?.name || "", r.meal)}" alt="" loading="lazy"/>`}
                   <div class="grow">
                     <div class="name">${esc((r.items || []).map((i) => i.name).join("、") || "未命名餐食")}</div>
                     <div class="meta">
@@ -1317,7 +1318,7 @@ async function viewHomeV6() {
                 <div style="font-size:11.5px;color:var(--pine);font-weight:700;margin-bottom:2px">
                   ${targetW ? (needLoss > 0 ? `还需努力 ${round(needLoss, 1)} kg` : "🎉 已达目标体重") : "点击设定目标"}
                 </div>
-                <svg viewBox="0 0 200 200" aria-hidden="true"><use href="#ic-mascot"/></svg>
+                <img class="scale-avatar-photo" src="assets/foods/salad.jpg" alt="轻食健康" />
               </div>
               <div class="scale-stat"><b>${targetW ? round(targetW, 1) : "--"}</b><small>目标体重(kg)</small></div>
             </div>
@@ -1372,7 +1373,7 @@ async function viewHomeV6() {
           <div class="card ai-insight-card" id="insightCard" style="margin-top:14px">
             <div class="row" style="justify-content:space-between;align-items:center">
               <div style="display:flex;align-items:center;gap:9px">
-                <div class="tip-art sm"><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#ic-mascot"/></svg></div>
+                <img class="real-food-img sm circle" src="assets/foods/brand_hero.jpg" alt="今日洞察" />
                 <div>
                   <span class="kicker">REALTIME AI INSIGHT</span>
                   <h3 style="margin:0;font-size:14.5px">AI 今日洞察与下一餐推荐</h3>
@@ -1390,19 +1391,15 @@ async function viewHomeV6() {
             </div>
           </div>
 
-          <div class="ai-coach-card" style="margin-top:14px">
-            <div class="coach-top">
-              <div class="coach-avatar">AI</div>
-              <b>AI 营养师 <span class="badge">辅助功能</span></b>
-              <a data-go="chat">进入 →</a>
+          <!-- 1:1 参考图 3 左侧 3D 机器人伴侣卡：点击直接弹出独立悬浮对话窗 -->
+          <div class="robot-hero-card" id="btnHomeRobot">
+            <div class="robot-hero-copy">
+              <span class="rh-kicker">AI 营养陪伴官 · 辅助功能</span>
+              <h3>你的随身饮食小助手</h3>
+              <p>有热量搭配、减脂加餐或饮食习惯疑问？点我直接展开独立悬浮对话窗。</p>
+              <button type="button" class="robot-hero-cta">立刻悬浮对话 ▸</button>
             </div>
-            <p>识别和记录之后，再让营养师帮你把一天的饮食、饮水与作息串起来看。只谈生活习惯，不看病不开药。</p>
-            <div class="coach-chips">
-              <button data-prompt="结合我今天吃过的食物，看看蛋白质和膳食纤维够不够？">今天蛋白质够不够？</button>
-              <button data-prompt="今晚想吃得清爽不饿肚子，有什么家常晚餐搭配建议？">晚餐怎么吃更轻盈？</button>
-              <button data-prompt="下午总是犯困想喝奶茶吃甜食，生活习惯上怎么调整？">下午犯困想吃甜食？</button>
-            </div>
-            <button class="btn block" id="btnCoach">向 AI 营养师提问（辅助）</button>
+            <div class="robot-hero-art">${robot3dSvg()}</div>
           </div>
         </div>
       </div>
@@ -1512,8 +1509,8 @@ async function viewHomeV6() {
   }
 
   $$("#view [data-go]").forEach((a) => a.onclick = () => go(a.dataset.go));
-  $$("#view .coach-chips button").forEach((b) => b.onclick = () => askCoach(b.dataset.prompt));
-  $("#btnCoach").onclick = () => askCoach("帮我把今天的饮食、饮水与热量结构综合总结一下");
+  if ($("#btnHomeRobot")) $("#btnHomeRobot").onclick = () => openRobotFloatWin();
+  if ($("#btnCoach")) $("#btnCoach").onclick = () => openRobotFloatWin("帮我把今天的饮食、饮水与热量结构综合总结一下");
   animateCount();
   initFoodSearch();
 }
@@ -1567,7 +1564,7 @@ function foodCard(f) {
   const isPk = pkSelectedIds.includes(f.id);
   return `<div class="lib-card">
     <div class="lib-top">
-      <div class="lib-emoji">${esc(f.emoji || "🍽️")}</div>
+      <img class="real-food-img" src="${foodPhoto(f.name, f.category)}" alt="${esc(f.name)}" loading="lazy"/>
       <div class="nm"><b>${esc(f.name)}</b><span>${esc(f.category || "")}</span></div>
       <button class="pk-check ${isPk ? "on" : ""}" data-pk-fid="${f.id}" title="加入营养对比 PK">${isPk ? "已选 PK" : "＋对比"}</button>
       <button class="fav-star" data-fav-food="${f.id}" title="收藏为常吃食物">☆</button>
@@ -1797,7 +1794,7 @@ function renderMealPlanView(plan) {
           <span>${totalKcal} KCAL / DAY</span>
         </div>
         ${(d.meals || []).map((m, mi) => `<div class="pm-card">
-          <div class="pm-thumb">${esc(m.emoji || "🥗")}</div>
+          <img class="real-food-img lg" src="${foodPhoto(m.name + " " + (m.items || []).join(" "), m.meal)}" alt="${esc(m.name)}" loading="lazy"/>
           <div class="pm-body">
             <b>${esc(m.name)} <em>${esc(m.meal || m.type)}</em></b>
             <div class="pm-items">${(m.items || []).map((x) => `<span>${esc(x)}</span>`).join("")}</div>
@@ -2006,7 +2003,7 @@ function renderFoodRows(list) {
   box.innerHTML = list.map((f) => {
     const unitKcal = Math.round(f.kcal * f.unit_weight / 100);
     return `<div class="food-row">
-      <div class="food-emoji">${esc(f.emoji)}</div>
+      <img class="real-food-img sm" src="${foodPhoto(f.name, f.category)}" alt="${esc(f.name)}" loading="lazy"/>
       <div class="grow">
         <div class="name">${esc(f.name)}</div>
         <div class="meta">${round(f.kcal)} kcal/100g · 一${esc(f.unit)}${round(f.unit_weight)}g ≈ ${unitKcal} kcal</div>
@@ -2129,7 +2126,7 @@ async function renderDaily() {
           <div style="margin-top:8px">
             ${rows.length ? rows.map((r) => `
               <div class="meal-row">
-                ${(r.illustration_path || r.image_path) ? `<img src="/${esc(r.illustration_path || r.image_path)}" alt=""/>` : `<div class="food-emoji">🍽️</div>`}
+                ${(r.illustration_path || r.image_path) ? `<img src="/${esc(r.illustration_path || r.image_path)}" alt=""/>` : `<img class="real-food-img sm" src="${foodPhoto(r.items?.[0]?.name || "", r.meal)}" alt="" loading="lazy"/>`}
                 <div class="grow">
                   <div class="name">${esc(r.meal)} · ${esc((r.items || []).map((i) => i.name).join("、"))}</div>
                   <div class="meta">${esc(r.time)} · 蛋白 ${round(r.protein || 0, 1)}g</div>
@@ -2382,10 +2379,14 @@ async function viewChat() {
 
   $("#btnNew").onclick = async () => {
     const s = await API.newSession();
-    state.sessions.unshift(s);
-    state.sid = s.id;
+    const nowTime = new Date().toTimeString().slice(0, 5);
+    const cleanSess = (s && typeof s === "object" && !Array.isArray(s))
+      ? { ...s, title: (s.title && s.title.trim()) ? s.title : `新对话 · ${nowTime}` }
+      : { id: Date.now(), title: `新对话 · ${nowTime}`, updated_at: todayISO() + " " + nowTime };
+    state.sessions.unshift(cleanSess);
+    state.sid = cleanSess.id;
     renderSessions();
-    await loadSession(s.id);
+    await loadSession(cleanSess.id);
   };
   if ($("#btnMobSessions")) {
     $("#btnMobSessions").onclick = () => {
@@ -2413,7 +2414,7 @@ function renderSessions() {
   if (!box) return;
   box.innerHTML = state.sessions.map((s) => `
     <div class="s ${s.id === state.sid ? "active" : ""}" data-id="${s.id}">
-      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">${esc(s.title)}</span>
+      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">${esc((s.title || "").trim() || "新对话")}</span>
       <span>${esc((s.updated_at || "").slice(5, 10))}</span>
       <i class="s-del" data-del-sid="${s.id}" title="删除会话">×</i>
     </div>`).join("") || `<div class="empty">暂无会话</div>`;
@@ -3196,8 +3197,8 @@ function openFoodPkModal(a, b) {
       <button class="sheet-x" id="pkX">×</button>
     </div>
     <div class="pk-grid">
-      <div class="pk-side"><div class="pk-em">${esc(a.emoji || "🍽️")}</div><b>${esc(a.name)}</b><small class="muted">${esc(a.category)} · 每100g</small></div>
-      <div class="pk-side"><div class="pk-em">${esc(b.emoji || "🍽️")}</div><b>${esc(b.name)}</b><small class="muted">${esc(b.category)} · 每100g</small></div>
+      <div class="pk-side"><img class="real-food-img lg" style="margin:0 auto 6px;display:block" src="${foodPhoto(a.name, a.category)}" alt="${esc(a.name)}"/><b>${esc(a.name)}</b><small class="muted">${esc(a.category)} · 每100g</small></div>
+      <div class="pk-side"><img class="real-food-img lg" style="margin:0 auto 6px;display:block" src="${foodPhoto(b.name, b.category)}" alt="${esc(b.name)}"/><b>${esc(b.name)}</b><small class="muted">${esc(b.category)} · 每100g</small></div>
     </div>
     <div class="pk-bars">
       ${row("热量", a.kcal, b.kcal, " kcal")}
@@ -3841,7 +3842,7 @@ function openGachaSheet(remainKcal) {
     </div>
     <p class="muted" style="margin:6px 0 8px">当前剩余热量预算约 <b style="color:var(--pine)">${Math.round(remainKcal || 500)} kcal</b>，点击扭一扭随机抽取高饱腹均衡搭配！</p>
     <div class="gacha-stage">
-      <div class="gacha-ball" id="gcBall">${cur.emoji}</div>
+      <div class="gacha-ball photo-ball" id="gcBall"><img id="gcBallImg" src="${foodPhoto(cur.name)}" alt="${esc(cur.name)}" /></div>
       <h4 id="gcName" style="margin:0;font-size:17px;color:var(--ink)">${esc(cur.name)}</h4>
       <div id="gcMeta" class="muted" style="margin-top:4px;font-size:12.5px">${cur.kcal} kcal · 碳水 ${cur.carbs}g · 蛋白 ${cur.protein}g · 脂肪 ${cur.fat}g</div>
       <div id="gcDesc" style="margin-top:6px;font-size:12px;color:var(--pine)">${esc(cur.desc)}</div>
@@ -3860,7 +3861,7 @@ function openGachaSheet(remainKcal) {
     void ball.offsetWidth;
     ball.classList.add("spin");
     cur = pool[Math.floor(Math.random() * pool.length)];
-    ball.textContent = cur.emoji;
+    if ($("#gcBallImg")) $("#gcBallImg").src = foodPhoto(cur.name);
     $("#gcName").textContent = cur.name;
     $("#gcMeta").textContent = `${cur.kcal} kcal · 碳水 ${cur.carbs}g · 蛋白 ${cur.protein}g · 脂肪 ${cur.fat}g`;
     $("#gcDesc").textContent = cur.desc;
@@ -3958,6 +3959,215 @@ function openHabitsSheet(curISO) {
     toast("今日健康习惯已打卡！");
     refreshHome();
   };
+}
+
+/* ==========================================================================
+   v1.1.0 真实美食摄影图映射 + 1:1 3D 伴侣机器人 + 独立悬浮窗 AI 营养师对话
+   ========================================================================== */
+
+function foodPhoto(name = "", category = "") {
+  const s = String(name || "") + " " + String(category || "");
+  if (/糙米|杂粮|紫薯|红薯|藜麦|玉米|薯/.test(s)) return "assets/foods/brown_rice.jpg";
+  if (/米饭|白米|盖饭/.test(s)) return "assets/foods/rice_bowl.jpg";
+  if (/鸡胸|鸡肉|鸡腿|鸡丝|鸭/.test(s)) return "assets/foods/chicken.jpg";
+  if (/番茄炒蛋|西红柿炒蛋/.test(s)) return "assets/foods/tomato_egg.jpg";
+  if (/蛋|水煮蛋|煎蛋|蒸蛋/.test(s)) return "assets/foods/egg.jpg";
+  if (/西兰花|菠菜|青菜|生菜|油麦菜|蔬菜|菜/.test(s)) return "assets/foods/broccoli.jpg";
+  if (/鱼|鲈鱼|三文鱼|龙利鱼|金枪鱼/.test(s)) return "assets/foods/fish.jpg";
+  if (/虾|海鲜|蟹/.test(s)) return "assets/foods/shrimp.jpg";
+  if (/燕麦|麦片|粥/.test(s)) return "assets/foods/oatmeal.jpg";
+  if (/牛|肉|排骨|里脊/.test(s)) return "assets/foods/beef.jpg";
+  if (/拿铁|咖啡|美式|奶茶|茶/.test(s)) return "assets/foods/latte.jpg";
+  if (/豆浆|牛奶|脱脂奶|饮品/.test(s)) return "assets/foods/soymilk.jpg";
+  if (/牛油果|鳄梨/.test(s)) return "assets/foods/avocado.jpg";
+  if (/吐司|全麦|面包|三明治|馒头|包子/.test(s)) return "assets/foods/toast.jpg";
+  if (/蓝莓|草莓|水果|苹果|香蕉|橙|柚/.test(s)) return "assets/foods/berries.jpg";
+  if (/面|粉|荞麦|意面|饺/.test(s)) return "assets/foods/noodles.jpg";
+  if (/酸奶|坚果|加餐|零食/.test(s)) return "assets/foods/yogurt.jpg";
+  if (/沙拉|轻食|碗/.test(s)) return "assets/foods/salad.jpg";
+  if (/主食/.test(s)) return "assets/foods/rice_bowl.jpg";
+  if (/蛋白/.test(s)) return "assets/foods/chicken.jpg";
+  return "assets/foods/cute_plate.jpg";
+}
+
+function robot3dSvg() {
+  return `<svg viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <radialGradient id="rbHead" cx="38%" cy="28%" r="70%">
+        <stop offset="0%" stop-color="#ffffff"/>
+        <stop offset="55%" stop-color="#f7ebd2"/>
+        <stop offset="100%" stop-color="#e7c68c"/>
+      </radialGradient>
+      <radialGradient id="rbBody" cx="35%" cy="25%" r="75%">
+        <stop offset="0%" stop-color="#fffdf8"/>
+        <stop offset="60%" stop-color="#f2ddb4"/>
+        <stop offset="100%" stop-color="#dfa95d"/>
+      </radialGradient>
+      <linearGradient id="rbVisor" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#19252c"/>
+        <stop offset="100%" stop-color="#2c3e48"/>
+      </linearGradient>
+      <radialGradient id="rbEye" cx="40%" cy="35%" r="65%">
+        <stop offset="0%" stop-color="#c4fff9"/>
+        <stop offset="55%" stop-color="#4ee6d4"/>
+        <stop offset="100%" stop-color="#18a898"/>
+      </radialGradient>
+    </defs>
+    <!-- 地面柔光阴影 -->
+    <ellipse cx="80" cy="146" rx="34" ry="7" fill="rgba(40,30,15,0.14)"/>
+    <!-- 左右小耳朵/天线 -->
+    <circle cx="31" cy="64" r="9" fill="#e5b970" stroke="#fff" stroke-width="2"/>
+    <circle cx="129" cy="64" r="9" fill="#e5b970" stroke="#fff" stroke-width="2"/>
+    <!-- 可爱手臂 -->
+    <ellipse cx="36" cy="112" rx="10" ry="16" transform="rotate(18 36 112)" fill="url(#rbBody)"/>
+    <ellipse cx="124" cy="112" rx="10" ry="16" transform="rotate(-18 124 112)" fill="url(#rbBody)"/>
+    <!-- 身体 -->
+    <rect x="48" y="96" width="64" height="42" rx="22" fill="url(#rbBody)" stroke="#fff" stroke-width="2"/>
+    <!-- 胸口绿色小徽章 -->
+    <rect x="67" y="110" width="26" height="12" rx="6" fill="#20b36b" opacity="0.9"/>
+    <circle cx="74" cy="116" r="2.2" fill="#e3ffef"/>
+    <circle cx="80" cy="116" r="2.2" fill="#e3ffef"/>
+    <circle cx="86" cy="116" r="2.2" fill="#e3ffef"/>
+    <!-- 头部圆润外壳 -->
+    <rect x="36" y="28" width="88" height="68" rx="34" fill="url(#rbHead)" stroke="#fff" stroke-width="2.5"/>
+    <!-- 顶部高光 -->
+    <ellipse cx="66" cy="40" rx="20" ry="6" fill="#ffffff" opacity="0.7"/>
+    <!-- 深色弧面玻璃面罩 -->
+    <rect x="46" y="42" width="68" height="42" rx="20" fill="url(#rbVisor)" stroke="#4c6470" stroke-width="1.5"/>
+    <!-- 发光青色大眼（带眨眼动画） -->
+    <ellipse class="robot-eye" cx="67" cy="63" rx="8.5" ry="9.5" fill="url(#rbEye)"/>
+    <ellipse class="robot-eye" cx="93" cy="63" rx="8.5" ry="9.5" fill="url(#rbEye)"/>
+    <circle cx="64.5" cy="60" r="2.6" fill="#ffffff"/>
+    <circle cx="90.5" cy="60" r="2.6" fill="#ffffff"/>
+    <!-- 微笑弧线 -->
+    <path d="M75 73 Q80 77 85 73" stroke="#62f2df" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+  </svg>`;
+}
+
+let floatChatSid = null;
+let floatChatMsgs = [];
+
+function initRobotFloat() {
+  const fab = $("#robotFab");
+  if (!fab) return;
+  fab.innerHTML = robot3dSvg();
+  fab.classList.remove("hidden");
+  fab.onclick = () => {
+    const win = $("#robotFloatWin");
+    if (!win) return;
+    if (!win.classList.contains("hidden")) {
+      win.classList.add("hidden");
+    } else {
+      openRobotFloatWin();
+    }
+  };
+}
+
+async function openRobotFloatWin(prefill = "") {
+  const win = $("#robotFloatWin");
+  if (!win) return;
+  win.classList.remove("hidden");
+  win.innerHTML = `
+    <div class="rfw-head">
+      <div class="rfw-bot">${robot3dSvg()}</div>
+      <div class="rfw-title">
+        <b>AI 营养陪伴官</b>
+        <small>独立悬浮窗 · 饮食与生活习惯辅助</small>
+      </div>
+      <button id="rfwNew" title="开启新对话">＋</button>
+      <button id="rfwClose" title="收起悬浮窗">×</button>
+    </div>
+    <div class="rfw-msgs" id="rfwMsgs">
+      <div class="rfw-msg"><div class="rfw-b">你好呀！我是你的随身 AI 营养陪伴官。可以随时问我今天的饮食搭配、减脂加餐或运动补水建议~</div></div>
+    </div>
+    <div class="rfw-chips" id="rfwChips">
+      <button data-q="结合我今天的记录，晚餐吃什么更轻盈？">晚餐吃什么？</button>
+      <button data-q="今天蛋白质和碳水比例合理吗？">蛋白够不够？</button>
+      <button data-q="下午有点饿想吃零食，推荐低负担加餐">低卡加餐推荐</button>
+    </div>
+    <div class="rfw-input">
+      <input id="rfwInput" placeholder="输入饮食或健康习惯问题，回车发送…" value="${esc(prefill)}" />
+      <button class="btn sm primary" id="rfwSend">发送</button>
+    </div>
+    <div class="rfw-foot">本内容仅为生活参考，不做医疗诊断，不替代医生面诊</div>
+  `;
+
+  $("#rfwClose").onclick = () => win.classList.add("hidden");
+
+  const ensureFloatSession = async () => {
+    if (floatChatSid) return floatChatSid;
+    const list = await API.sessions().catch(() => []);
+    if (list && list.length && list[0].id) {
+      floatChatSid = list[0].id;
+    } else {
+      const ns = await API.newSession();
+      floatChatSid = ns.id;
+    }
+    return floatChatSid;
+  };
+
+  const paintMsgs = () => {
+    const box = $("#rfwMsgs");
+    if (!box) return;
+    if (!floatChatMsgs.length) {
+      box.innerHTML = `<div class="rfw-msg"><div class="rfw-b">你好呀！我是你的随身 AI 营养陪伴官。可以随时问我今天的饮食搭配、减脂加餐或运动补水建议~</div></div>`;
+    } else {
+      box.innerHTML = floatChatMsgs.map((m) => `
+        <div class="rfw-msg ${m.role === "user" ? "user" : ""}">
+          <div class="rfw-b">${esc(m.content)}</div>
+        </div>`).join("");
+    }
+    box.scrollTop = box.scrollHeight;
+  };
+
+  try {
+    const sid = await ensureFloatSession();
+    const data = await API.session(sid);
+    floatChatMsgs = (data && data.messages) ? [...data.messages] : [];
+    paintMsgs();
+  } catch (e) { paintMsgs(); }
+
+  $("#rfwNew").onclick = async () => {
+    try {
+      const ns = await API.newSession();
+      floatChatSid = ns.id;
+      floatChatMsgs = [];
+      paintMsgs();
+      toast("已开启新悬浮对话");
+    } catch (e) { toast(e.message); }
+  };
+
+  const doSend = async () => {
+    const inp = $("#rfwInput");
+    const txt = (inp.value || "").trim();
+    if (!txt) return;
+    inp.value = "";
+    floatChatMsgs.push({ role: "user", content: txt });
+    floatChatMsgs.push({ role: "ai", content: "正在结合你的饮食档案思考…" });
+    paintMsgs();
+    $("#rfwSend").disabled = true;
+    try {
+      const sid = await ensureFloatSession();
+      const res = await API.sendMsg(sid, txt);
+      floatChatMsgs.pop();
+      floatChatMsgs.push({ role: "ai", content: res.reply || "已收到你的问题。" });
+      paintMsgs();
+    } catch (e) {
+      floatChatMsgs.pop();
+      floatChatMsgs.push({ role: "ai", content: e.message || "发送失败，请稍后重试" });
+      paintMsgs();
+    } finally {
+      $("#rfwSend").disabled = false;
+    }
+  };
+
+  $("#rfwSend").onclick = doSend;
+  $("#rfwInput").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); doSend(); } };
+  $$("#rfwChips button").forEach((b) => b.onclick = () => {
+    $("#rfwInput").value = b.dataset.q;
+    doSend();
+  });
+  if (prefill) $("#rfwInput").focus();
 }
 
 /* ---------------- 启动 ---------------- */
