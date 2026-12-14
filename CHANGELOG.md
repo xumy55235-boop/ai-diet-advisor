@@ -3,6 +3,12 @@
 格式：版本号 · 日期 · 类型（feature / fix / ui / docs / chore）· 说明。
 每次更新需同时在仓库本文件与后台管理系统「更新记录」中登记。
 
+## v1.2.2 · 2026-12-14 · fix / feature
+- **Android 手机端默认管理员登录、本地管理后台与退出登录修复**：
+  - 手机端首次进入默认登录管理员账号（`admin / admin123`，同时保留 `demo / demo123` 与新用户注册校验），可直接进入管理后台无需重复输入密码。
+  - 新增 Android 端本地管理后台适配层（`android_admin_shim.js`），与前台共享同一本地 SQLite 数据库，完整支持数据看板、AI 引擎总开关与模板、内容审核、用户管理、食物热量库、标签字典、反馈管理、更新记录 8 大后台模块，并优化移动端表格横向滑动与一键返回用户前台。
+  - 修复点击「退出当前账号」后因自动重登无法回到登录界面的问题：持久化退出状态至本地 SQLite，立即切换至登录页并支持重新登录/切换账号/注册新号。
+
 ## v1.2.1 · 2026-12-14 · fix / ui
 - **修复 Android 手机端拍照识别无反应缺陷**：
   - 在 `MainActivity.kt` 中补齐 `FileProvider` + `MediaStore.EXTRA_OUTPUT` 相机输出配置，并新增原生拍照桥接 `AndroidDietDB.takePhoto`（自动校正 EXIF 旋转并压缩至 ≤1024px JPEG）与原生后台 HTTP 通道 `httpPostAsync`（彻底绕开 WebView `file://` CORS 限制），确保拍完照即刻触发 AI 视觉识餐并返回热量与营养结构。

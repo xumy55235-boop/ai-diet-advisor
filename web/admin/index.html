@@ -17,6 +17,7 @@
       <label>管理员账号<input id="acc" value="admin" required /></label>
       <label>密码<input id="pwd" type="password" placeholder="默认 admin123" required /></label>
       <button class="btn primary block" type="submit">登录管理后台</button>
+      <a id="backToAppLogin" href="/" class="btn ghost block" style="text-align:center;text-decoration:none;display:block">← 返回用户端</a>
       <p class="err" id="loginErr"></p>
     </form>
   </div>
@@ -35,10 +36,10 @@
       <a data-v="tags">🏷️ 标签字典</a>
       <a data-v="feedbacks">💬 反馈管理</a>
       <a data-v="logs">📝 更新记录</a>
-      <a href="/" target="_blank">↗ 打开用户前台</a>
+      <a id="backToApp" href="/">← 返回用户前台</a>
       <a id="logout">退出登录</a>
     </nav>
-    <div class="side-foot">v0.7.0 · SQL Server 直连</div>
+    <div class="side-foot">v1.2.2 · 本地数据库直连</div>
   </aside>
   <main class="main">
     <header class="topbar">

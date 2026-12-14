@@ -39,7 +39,18 @@
     }
   };
 
+  function getAiCfg() {
+    return kvGet("ai_config", {
+      master_enabled: true,
+      vision_provider: "ark",
+      text_provider: "deepseek",
+    });
+  }
+
   async function postJson(url, apiKey, payload) {
+    if (!getAiCfg().master_enabled) {
+      throw new Error("AI 服务已被管理员关闭（H1 主体依赖保护生效，不返回预设假答案）");
+    }
     const bodyStr = JSON.stringify(payload);
     if (DB && typeof DB.httpPostAsync === "function") {
       const reqId = "r_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
@@ -83,11 +94,63 @@
     return js;
   }
 
-  const FOODS = (CFG.foods || []).map((f, i) => ({ id: i + 1, ...f }));
-  let user = kvGet("profile", { id: 1, account: "demo", nickname: "演示用户", role: "user", height: 170, weight: 65.0, age: 22, goal: "减脂", phone: "" });
+  // 多账号本地持久化（默认登录管理员 admin / admin123，同时保留 demo / demo123）
+  const DEFAULT_ACCOUNTS = [
+    { id: 1, account: "admin", password: "admin123", nickname: "系统管理员", role: "admin", status: 1, height: 172, weight: 65.0, age: 22, goal: "减脂", phone: "", created_at: "2026-12-05" },
+    { id: 2, account: "demo", password: "demo123", nickname: "演示用户", role: "user", status: 1, height: 170, weight: 65.0, age: 22, goal: "减脂", phone: "", created_at: "2026-12-05" },
+  ];
+  let accounts = kvGet("accounts", null);
+  if (!Array.isArray(accounts) || !accounts.length) {
+    accounts = DEFAULT_ACCOUNTS.map((a) => ({ ...a }));
+    kvSet("accounts", accounts);
+  }
+  if (!accounts.some((a) => a.account === "admin")) {
+    accounts.unshift({ ...DEFAULT_ACCOUNTS[0] });
+    kvSet("accounts", accounts);
+  }
+
+  let authState = kvGet("auth_state", null);
+  // 首次安装或从旧版升级时，默认以管理员账号登录
+  if (!authState || !kvGet("admin_default_v122", false)) {
+    authState = { loggedIn: true, account: "admin" };
+    kvSet("auth_state", authState);
+    kvSet("admin_default_v122", true);
+  }
+
+  const publicUser = (u) => {
+    const { password, ...rest } = u;
+    return rest;
+  };
+
+  let activeAcc = accounts.find((a) => a.account === authState.account) || accounts[0];
+  let user = publicUser(activeAcc);
+
+  window.__androidLogout = function () {
+    authState = { loggedIn: false, account: "" };
+    kvSet("auth_state", authState);
+  };
+
+  if (authState.loggedIn) {
+    API.setAuth("android-local-token", user);
+    if (user.role === "admin") {
+      localStorage.setItem("ha_admin_token", "android-local-token");
+      localStorage.setItem("ha_admin_user", JSON.stringify(user));
+    }
+  } else {
+    API.setAuth("", null);
+  }
+
+  // 食物库与业务数据（与管理后台共享同一本地 SQLite）
+  const defaultFoods = (CFG.foods || []).map((f, i) => ({ id: i + 1, enabled: 1, ...f }));
+  let FOODS = kvGet("foods_catalog", null);
+  if (!Array.isArray(FOODS) || !FOODS.length) {
+    FOODS = defaultFoods;
+    kvSet("foods_catalog", FOODS);
+  }
+
   let records = kvGet("records", [
     {
-      id: 101, meal: "午", meal_type: "午", time: "12:20", date: todayISO(), image_path: null,
+      id: 101, user: "admin", meal: "午", meal_type: "午", time: "12:20", date: todayISO(), image_path: null,
       calories: 396, carbs: 52.8, protein: 16.4, fat: 12.2,
       items: [
         { name: "白米饭", portion: 150, unit: "克", calories: 174, carbs: 38.9, protein: 3.9, fat: 0.5 },
@@ -98,11 +161,9 @@
     },
   ]);
   let healthState = kvGet("health_state", { weights: [{ date: todayISO(), weight: 65.0 }], targetWeight: 60.0, water: { [todayISO()]: 1000 }, exercises: {}, checkins: [todayISO()], fasting: { plan: "16:8", start: null } });
-  let sessions = kvGet("sessions", [{ id: 1, title: "今日饮食健康咨询", updated_at: todayISO() + " 12:30", messages: [] }]);
+  let sessions = kvGet("sessions", [{ id: 1, user: "admin", title: "今日饮食健康咨询", updated_at: todayISO() + " 12:30", messages: [] }]);
   let collects = kvGet("collects", []);
   let currentPlan = kvGet("plan", null);
-
-  API.setAuth("android-local-token", user);
 
   const calcTarget = () => {
     const w = Number(user.weight || 65), h = Number(user.height || 170), age = Number(user.age || 22);
@@ -193,13 +254,72 @@
     const tISO = todayISO();
 
     if (path === "/api/health") {
-      return { master_enabled: true, vision_ready: !!CFG.ark_key, text_ready: !!CFG.text_key, active_vision_provider: "vision", active_text_provider: "text", model: "AI 智能引擎", vision_model: "AI 视觉引擎", providers: {} };
+      const ac = getAiCfg();
+      return {
+        master_enabled: !!ac.master_enabled,
+        vision_ready: !!ac.master_enabled && !!CFG.ark_key,
+        text_ready: !!ac.master_enabled && !!CFG.text_key,
+        active_vision_provider: ac.master_enabled ? "vision" : "disabled",
+        active_text_provider: ac.master_enabled ? "text" : "disabled",
+        model: "AI 智能引擎",
+        vision_model: "AI 视觉引擎",
+        providers: {},
+      };
     }
-    if (path === "/api/auth/login" || path === "/api/auth/register") {
+    if (path === "/api/auth/login" && method === "POST") {
+      accounts = kvGet("accounts", accounts);
+      const acc = String(opts.body?.account || "").trim();
+      const pwd = String(opts.body?.password || "");
+      const found = accounts.find((a) => a.account === acc);
+      if (!found || found.password !== pwd) {
+        throw new Error("账号或密码错误（管理员：admin / admin123，演示号：demo / demo123）");
+      }
+      if (found.status === 0) throw new Error("该账号已被管理员禁用");
+      activeAcc = found;
+      user = publicUser(found);
+      authState = { loggedIn: true, account: found.account };
+      kvSet("auth_state", authState);
+      if (user.role === "admin") {
+        localStorage.setItem("ha_admin_token", "android-local-token");
+        localStorage.setItem("ha_admin_user", JSON.stringify(user));
+      } else {
+        localStorage.removeItem("ha_admin_token");
+        localStorage.removeItem("ha_admin_user");
+      }
+      return { token: "android-local-token", user };
+    }
+    if (path === "/api/auth/register" && method === "POST") {
+      accounts = kvGet("accounts", accounts);
+      const acc = String(opts.body?.account || "").trim();
+      const pwd = String(opts.body?.password || "");
+      const nick = String(opts.body?.nickname || acc).trim();
+      if (acc.length < 3) throw new Error("账号至少 3 位");
+      if (pwd.length < 6) throw new Error("密码至少 6 位");
+      if (accounts.some((a) => a.account === acc)) throw new Error("该账号已存在，请直接登录");
+      const nu = {
+        id: Math.max(2, ...accounts.map((a) => a.id || 0)) + 1,
+        account: acc, password: pwd, nickname: nick || acc, role: "user", status: 1,
+        height: 170, weight: 65.0, age: 22, goal: "减脂", phone: "", created_at: tISO,
+      };
+      accounts.push(nu);
+      kvSet("accounts", accounts);
+      activeAcc = nu;
+      user = publicUser(nu);
+      authState = { loggedIn: true, account: nu.account };
+      kvSet("auth_state", authState);
       return { token: "android-local-token", user };
     }
     if (path === "/api/profile") {
-      if (method === "PUT" && opts.body) { Object.assign(user, opts.body); kvSet("profile", user); }
+      if (method === "PUT" && opts.body) {
+        Object.assign(user, opts.body);
+        const idx = accounts.findIndex((a) => a.account === user.account);
+        if (idx >= 0) {
+          accounts[idx] = { ...accounts[idx], ...opts.body };
+          kvSet("accounts", accounts);
+        }
+        kvSet("profile", user);
+        API.setAuth(API.token || "android-local-token", user);
+      }
       return user;
     }
     if (path === "/api/health-state") {
@@ -207,10 +327,15 @@
       return healthState;
     }
     if (path.startsWith("/api/foods/categories")) {
-      const m = {}; FOODS.forEach((f) => { m[f.category] = (m[f.category] || 0) + 1; });
+      FOODS = kvGet("foods_catalog", FOODS);
+      const activeFoods = FOODS.filter((f) => f.enabled !== 0);
+      const m = {}; activeFoods.forEach((f) => { m[f.category] = (m[f.category] || 0) + 1; });
       return Object.entries(m).map(([name, count]) => ({ name, count }));
     }
-    if (path.startsWith("/api/foods/hot")) return FOODS.filter((f) => f.is_hot).slice(0, 10);
+    if (path.startsWith("/api/foods/hot")) {
+      FOODS = kvGet("foods_catalog", FOODS);
+      return FOODS.filter((f) => f.enabled !== 0 && f.is_hot).slice(0, 10);
+    }
     if (path.startsWith("/api/foods/barcode/")) {
       const code = decodeURIComponent(path.split("/").pop());
       const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_zh,brands,quantity,image_front_small_url,nutriscore_grade,nova_group,nutriments,ingredients_text_zh`);
@@ -227,9 +352,10 @@
       };
     }
     if (path.startsWith("/api/foods")) {
+      FOODS = kvGet("foods_catalog", FOODS);
       const u = new URL(path, "http://x");
       const q = (u.searchParams.get("q") || "").trim(), cat = (u.searchParams.get("category") || "").trim();
-      return FOODS.filter((f) => (!cat || f.category === cat) && (!q || f.name.includes(q) || (f.alias || "").includes(q)));
+      return FOODS.filter((f) => f.enabled !== 0 && (!cat || f.category === cat) && (!q || f.name.includes(q) || (f.alias || "").includes(q)));
     }
     if (path.startsWith("/api/recognize/label") && method === "POST") {
       const f = opts.form.get("file");
@@ -241,7 +367,7 @@
       const obj = extractJson(raw);
       const items = obj.foods || [];
       const rec = {
-        id: Date.now(), meal: opts.body.meal_type || "午", meal_type: opts.body.meal_type || "午",
+        id: Date.now(), user: user.account, meal: opts.body.meal_type || "午", meal_type: opts.body.meal_type || "午",
         time: new Date().toTimeString().slice(0, 5), date: tISO, image_path: null, items,
         calories: items.reduce((a, x) => a + Number(x.calories || 0), 0),
         carbs: items.reduce((a, x) => a + Number(x.carbs || 0), 0),
@@ -263,7 +389,7 @@
       if (!items.length) throw new Error("未在照片中识别出食物，请对准餐盘重新拍一张");
       const mt = new URL(path, "http://x").searchParams.get("meal_type") || "午";
       const rec = {
-        id: Date.now(), meal: mt, meal_type: mt, time: new Date().toTimeString().slice(0, 5), date: tISO,
+        id: Date.now(), user: user.account, meal: mt, meal_type: mt, time: new Date().toTimeString().slice(0, 5), date: tISO,
         image_path: thumbUrl || null, items,
         calories: items.reduce((a, x) => a + Number(x.calories || 0), 0),
         carbs: items.reduce((a, x) => a + Number(x.carbs || 0), 0),
@@ -324,7 +450,7 @@
     if (path === "/api/records" && method === "POST") {
       const items = opts.body?.items || [];
       const rec = {
-        id: Date.now(), meal: opts.body?.meal_type || "加餐", meal_type: opts.body?.meal_type || "加餐",
+        id: Date.now(), user: user.account, meal: opts.body?.meal_type || "加餐", meal_type: opts.body?.meal_type || "加餐",
         time: new Date().toTimeString().slice(0, 5), date: tISO, image_path: null, items,
         calories: items.reduce((a, x) => a + Number(x.calories || 0), 0),
         carbs: items.reduce((a, x) => a + Number(x.carbs || 0), 0),
@@ -339,7 +465,10 @@
       records = records.filter((x) => x.id !== id); kvSet("records", records);
       return {};
     }
-    if (path.startsWith("/api/records")) return records;
+    if (path.startsWith("/api/records")) {
+      records = kvGet("records", records);
+      return records.map((r) => ({ ...r, record_time: (r.date || tISO) + " " + (r.time || "12:00"), total: { calories: r.calories, carbs: r.carbs, protein: r.protein, fat: r.fat } }));
+    }
     if (path.startsWith("/api/reports/daily/insight")) {
       const u = new URL(path, "http://x");
       const qd = u.searchParams.get("date") || tISO;
@@ -355,6 +484,7 @@
       return extractJson(raw);
     }
     if (path.startsWith("/api/reports/daily")) {
+      records = kvGet("records", records);
       const u = new URL(path, "http://x");
       const qd = u.searchParams.get("date") || tISO;
       const dayRecs = records.filter((r) => (r.date || tISO) === qd);
@@ -382,6 +512,7 @@
       return { summary };
     }
     if (path.startsWith("/api/reports/weekly")) {
+      records = kvGet("records", records);
       const target = calcTarget();
       const days = [-6, -5, -4, -3, -2, -1, 0].map((off) => {
         const d = isoShift(off);
@@ -393,6 +524,7 @@
       return { days, target_kcal: target, avg_calories: avg, macro_avg: { carbs: act.length ? Math.round(act.reduce((a, x) => a + x.carbs, 0) / act.length) : 0, protein: act.length ? Math.round(act.reduce((a, x) => a + x.protein, 0) / act.length) : 0, fat: act.length ? Math.round(act.reduce((a, x) => a + x.fat, 0) / act.length) : 0 }, meal_dist: { 早: 0, 午: avg, 晚: 0, 加餐: 0 }, recorded_days: act.length, max_day: tISO };
     }
     if (path.startsWith("/api/reports/heatmap")) {
+      records = kvGet("records", records);
       const target = calcTarget();
       const days = Array.from({ length: 28 }, (_, i) => {
         const d = isoShift(i - 27);
@@ -452,7 +584,7 @@
       return { ...extractJson(raw), disclaimer: "本内容仅为饮食参考，不能替代医生面诊。" };
     }
     if (path === "/api/chat/sessions" && method === "POST") {
-      const ns = { id: Date.now(), title: "新对话 · " + new Date().toTimeString().slice(0, 5), updated_at: tISO, messages: [] };
+      const ns = { id: Date.now(), user: user.account, title: "新对话 · " + new Date().toTimeString().slice(0, 5), updated_at: tISO, messages: [] };
       sessions.unshift(ns); kvSet("sessions", sessions); return ns;
     }
     if (path.startsWith("/api/chat/sessions/") && method === "DELETE") {
@@ -466,7 +598,8 @@
       const reply = await callTextAI("你是日常饮食健康助手，不做诊断不开药，简明回答并附免责声明。", q, 800);
       if (s) {
         if (s.title.startsWith("新对话")) s.title = q.slice(0, 14);
-        s.messages.push({ role: "user", content: q }, { role: "ai", content: reply });
+        s.updated_at = tISO + " " + new Date().toTimeString().slice(0, 5);
+        s.messages.push({ role: "user", content: q, created_at: s.updated_at }, { role: "ai", content: reply, created_at: s.updated_at });
         kvSet("sessions", sessions);
       }
       return { reply, session: s };
@@ -476,16 +609,28 @@
       const s = sessions.find((x) => x.id === sid) || sessions[0];
       return { session: s, messages: s?.messages || [] };
     }
-    if (path === "/api/chat/sessions") return sessions;
+    if (path === "/api/chat/sessions") {
+      sessions = kvGet("sessions", sessions);
+      return sessions;
+    }
     if (path.startsWith("/api/collects/") && method === "DELETE") {
       const id = Number(path.split("/").pop());
       collects = collects.filter((x) => x.id !== id); kvSet("collects", collects); return {};
     }
     if (path === "/api/collects" && method === "POST") { const c = { id: Date.now(), ...opts.body }; collects.unshift(c); kvSet("collects", collects); return c; }
     if (path === "/api/collects") return collects;
-    if (path === "/api/feedback" && method === "POST") return { ok: true };
-    if (path === "/api/changelogs") return CFG.changelogs || [];
-    if (path.startsWith("/api/tags")) return [{ name: "减脂控糖" }, { name: "高蛋白" }, { name: "晚餐轻食" }, { name: "饮水不足" }];
+    if (path === "/api/feedback" && method === "POST") {
+      const fbs = kvGet("feedbacks", []);
+      fbs.unshift({ id: Date.now(), user: user.account, content: opts.body?.content || "", status: 0, created_at: tISO + " " + new Date().toTimeString().slice(0, 5) });
+      kvSet("feedbacks", fbs);
+      return { ok: true };
+    }
+    if (path === "/api/changelogs") return kvGet("changelogs", CFG.changelogs || []);
+    if (path.startsWith("/api/tags")) return kvGet("tags", [{ id: 1, name: "减脂控糖", category: "饮食目标", enabled: 1 }, { id: 2, name: "高蛋白", category: "营养结构", enabled: 1 }, { id: 3, name: "晚餐轻食", category: "作息习惯", enabled: 1 }, { id: 4, name: "饮水不足", category: "提醒", enabled: 1 }]).filter((t) => t.enabled !== 0);
+    if (path === "/api/ai/probe" && method === "POST") {
+      await callTextAI("只回复OK", "ping", 16);
+      return { ok: true };
+    }
     return {};
   };
 })();

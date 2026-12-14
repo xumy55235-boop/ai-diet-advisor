@@ -113,12 +113,19 @@ tbody tr:hover{background:#faf5e8}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 
 @media (max-width:900px){
-  .shell{grid-template-columns:1fr}
+  html,body,.shell,.main,.view{max-width:100vw;overflow-x:hidden}
+  .shell{grid-template-columns:minmax(0,1fr)}
   .side{position:static;height:auto;padding:12px}
-  .side nav{flex-direction:row;flex-wrap:wrap}
+  .side nav{flex-direction:row;flex-wrap:wrap;gap:6px}
+  .side nav a{padding:7px 10px;font-size:12.5px}
   .side-foot{display:none}
-  .cards{grid-template-columns:repeat(2,1fr)}
-  .grid-two{grid-template-columns:1fr}
-  .view,.topbar{padding-left:16px;padding-right:16px}
-  .form{grid-template-columns:1fr}
+  .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .stat{padding:12px 14px}
+  .stat b{font-size:22px}
+  .grid-two{grid-template-columns:minmax(0,1fr)}
+  .view,.topbar{padding-left:12px;padding-right:12px}
+  .topbar{padding-top:14px;flex-wrap:wrap;gap:6px}
+  .panel{padding:14px 12px;overflow-x:auto}
+  #auditBody,#userBody,#foodBody,#tagBody,#fbBody,#logBody{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .form{grid-template-columns:minmax(0,1fr)}
 }

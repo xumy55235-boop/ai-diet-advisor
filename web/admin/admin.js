@@ -55,6 +55,14 @@ function showShell() {
 
 function bindNav() {
   $$(".side nav a[data-v]").forEach((a) => a.onclick = () => go(a.dataset.v));
+  const goUserApp = (e) => {
+    if (location.protocol === "file:" || window.AndroidDietDB) {
+      e.preventDefault();
+      location.href = "../index.html";
+    }
+  };
+  if ($("#backToApp")) $("#backToApp").onclick = goUserApp;
+  if ($("#backToAppLogin")) $("#backToAppLogin").onclick = goUserApp;
   $("#logout").onclick = () => {
     localStorage.removeItem("ha_admin_token");
     localStorage.removeItem("ha_admin_user");
@@ -358,7 +366,7 @@ async function vAudit() {
           <thead><tr><th>ID</th><th>图片</th><th>用户</th><th>餐次</th><th>识别菜品明细</th><th>热量/蛋白</th><th>来源通道</th><th>时间</th><th>操作</th></tr></thead>
           <tbody>${rows.map((r) => `<tr>
             <td>${r.id}</td>
-            <td>${r.image_path ? `<img class="thumb" src="/${esc(r.image_path)}" />` : "—"}</td>
+            <td>${r.image_path ? `<img class="thumb" src="${esc(/^(data:|blob:|https?:|file:|\/)/i.test(r.image_path) ? r.image_path : "/" + r.image_path)}" />` : "—"}</td>
             <td><b>${esc(r.user)}</b></td>
             <td><span class="tag">${esc(r.meal_type)}</span></td>
             <td style="max-width:300px">${esc((r.items || []).map((i) => `${i.name}(${i.portion}${i.unit || "g"})`).join("、"))}</td>
@@ -763,6 +771,14 @@ $("#loginForm").onsubmit = async (e) => {
 };
 
 document.addEventListener("DOMContentLoaded", () => {
+  if ($("#backToAppLogin")) {
+    $("#backToAppLogin").onclick = (e) => {
+      if (location.protocol === "file:" || window.AndroidDietDB) {
+        e.preventDefault();
+        location.href = "../index.html";
+      }
+    };
+  }
   if (A.token && A.user?.role === "admin") {
     showShell();
   } else {

@@ -2841,7 +2841,7 @@ async function viewSettings() {
           <a id="lnkMetab"><span><b>🔬 科学代谢计算实验室</b>（BMR / TDEE / 宏量 DRI 测算）</span><span class="muted">立即测算 →</span></a>
           <a id="lnkEngine"><span><b>✨ AI 智能服务状态</b>（视觉识图与营养推理通道检测）</span><span class="muted">查看与自检 →</span></a>
           <a id="lnkAdmin" href="/admin/" target="_blank"><span><b>🛠️ 管理后台</b>（/admin 数据看板与六大模块）</span><span class="muted">${u.role === "admin" ? "直接进入" : "打开后台登录页"} ↗</span></a>
-          <a id="lnkLog"><span>更新记录（仓库与后台双写）</span><span class="muted">查看 v1.0.0 →</span></a>
+          <a id="lnkLog"><span>更新记录（仓库与后台双写）</span><span class="muted">查看 v1.2.2 →</span></a>
           <a id="lnkFeed"><span>意见反馈</span><span class="muted">提交问题或建议 →</span></a>
           <a id="lnkDisc"><span>业务边界与免责声明</span><span class="muted">查看 →</span></a>
           <a id="lnkOut"><span style="color:#b33;font-weight:600">退出当前账号</span><span></span></a>
@@ -2930,7 +2930,37 @@ async function viewSettings() {
     $("#dcX").onclick = close;
   };
 
-  $("#lnkOut").onclick = () => { API.setAuth("", null); location.reload(); };
+  if ($("#lnkAdmin")) {
+    $("#lnkAdmin").onclick = (e) => {
+      if (API.user?.role === "admin") {
+        localStorage.setItem("ha_admin_token", API.token || "android-local-token");
+        localStorage.setItem("ha_admin_user", JSON.stringify(API.user));
+      }
+      if (location.protocol === "file:" || window.AndroidDietDB) {
+        e.preventDefault();
+        location.href = "admin/index.html";
+      }
+    };
+  }
+
+  $("#lnkOut").onclick = () => {
+    if (state.fastTimer) { clearInterval(state.fastTimer); state.fastTimer = null; }
+    if (typeof window.__androidLogout === "function") window.__androidLogout();
+    API.setAuth("", null);
+    localStorage.removeItem("ha_admin_token");
+    localStorage.removeItem("ha_admin_user");
+    state.profile = null;
+    state.daily = null;
+    state.dailyInsight = null;
+    $("#shell").classList.add("hidden");
+    if ($("#robotFab")) $("#robotFab").classList.add("hidden");
+    if ($("#robotFloatWin")) $("#robotFloatWin").classList.add("hidden");
+    $("#auth").classList.remove("hidden");
+    if ($("#acc")) $("#acc").value = "admin";
+    if ($("#pwd")) $("#pwd").value = "";
+    if ($("#authErr")) $("#authErr").textContent = "";
+    toast("已退出登录，请重新登录");
+  };
 }
 
 /* ---------------- 三模态餐食画面切换（原图 / Canvas 速绘卡通 / Nano Banana AI 插画） ---------------- */
