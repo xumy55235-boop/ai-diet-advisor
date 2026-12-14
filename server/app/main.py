@@ -5,8 +5,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import ai, config
+from . import ai, config, sqlite_init
 from .routers import admin, auth, chat, foods, misc, plans, records, reports
+
+sqlite_init.ensure_sqlite_ready()
 
 app = FastAPI(title="AI 饮食识别与日常健康顾问", version="1.2.0")
 

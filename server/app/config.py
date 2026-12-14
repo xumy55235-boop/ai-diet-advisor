@@ -1,10 +1,19 @@
 # -*- coding: utf-8 -*-
 """配置读取与热更新：server/.env 优先，支持运行期在线配置与持久化（仅写本地 gitignore 的 .env）。"""
 import os
+import sys
 from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent.parent  # server/
-ENV_FILE = BASE_DIR / ".env"
+IS_FROZEN = getattr(sys, "frozen", False)
+BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+BASE_DIR = BUNDLE_DIR if IS_FROZEN else Path(__file__).resolve().parent.parent  # server/
+DATA_DIR = (
+    Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "AIDietAdvisor"
+    if IS_FROZEN
+    else BASE_DIR
+)
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+ENV_FILE = (DATA_DIR / ".env") if (IS_FROZEN and (DATA_DIR / ".env").exists()) else (BASE_DIR / ".env")
 
 
 def _load_env(path: Path) -> dict:
@@ -33,13 +42,18 @@ def get_bool(key: str, default: bool = True) -> bool:
     return val not in ("0", "false", "no", "off")
 
 
+DB_MODE = get("DB_MODE", "sqlite" if IS_FROZEN else "mssql").strip().lower()
 DB_SERVER = get("DB_SERVER", r".\SQLEXPRESS")
 DB_NAME = get("DB_NAME", "HealthAdvisorDB")
 DB_DRIVER = get("DB_DRIVER", "ODBC Driver 18 for SQL Server")
-DATABASE_URL = (
-    "mssql+pyodbc://@%s/%s?driver=%s&TrustServerCertificate=yes&Encrypt=yes"
-    % (DB_SERVER, DB_NAME, DB_DRIVER.replace(" ", "+"))
-)
+SQLITE_PATH = DATA_DIR / "health_advisor.db"
+if DB_MODE == "sqlite":
+    DATABASE_URL = "sqlite:///" + SQLITE_PATH.as_posix()
+else:
+    DATABASE_URL = (
+        "mssql+pyodbc://@%s/%s?driver=%s&TrustServerCertificate=yes&Encrypt=yes"
+        % (DB_SERVER, DB_NAME, DB_DRIVER.replace(" ", "+"))
+    )
 
 JWT_SECRET = get("JWT_SECRET", "dev-secret")
 JWT_HOURS = int(get("JWT_HOURS", "24"))
@@ -68,9 +82,9 @@ VISION_PROVIDER = get("VISION_PROVIDER", "ark")       # ark (默认) | auto
 TEXT_PROVIDER = get("TEXT_PROVIDER", "deepseek")      # deepseek (默认) | auto
 AI_MASTER_ENABLED = get_bool("AI_MASTER_ENABLED", True)
 
-UPLOAD_DIR = BASE_DIR / "uploads"
+UPLOAD_DIR = DATA_DIR / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-WEB_DIR = BASE_DIR.parent / "web"
+WEB_DIR = (BUNDLE_DIR / "web") if IS_FROZEN else (BASE_DIR.parent / "web")
 
 DISCLAIMER = "本内容仅为生活参考，不能替代医生面诊，身体不适持续请及时就医。"
 DIET_FOOTER = "本内容仅为饮食参考，不能替代医生面诊。"
