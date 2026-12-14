@@ -1,189 +1,156 @@
-# AI 饮食识别与日常健康顾问
+# AI 饮食识别与日常健康顾问（Diet Advisor）
 
-按《项目开发蓝图》推进的本地全栈实现。已完成 **M1（骨架 + 登录 + 库表）**、**M2（拍照识别 + 记录 + 单餐评语 + 日报/周报 + 健康咨询）**，并迭代到 **v0.6.0**：以 AI 拍照识别为中心的移动优先首页、四项体征、体重趋势、轻断食、食物图鉴、7 天减脂食谱；AI 营养师退居辅助功能。
+> 当前版本：**v1.2.1** ｜ 日期：2026-12-14 ｜ 形态：**Windows 独立桌面版（EXE）+ Android 独立手机版（APK）**
 
-## 一、现在能跑什么
+一款面向关注体重管理与日常营养均衡人群的独立多端 AI 应用。以 **AI 拍照识餐与多模态营养分析** 为核心闭环，结合 **本地 SQLite 持久化数据库（13 张表）** 与 **模型驱动 Tool-Calling 饮食健康 Agent**，解决日常饮食「算热量麻烦、营养结构看不清、食谱难坚持」的真实痛点；严格遵守非医疗边界（不做疾病诊断、不开药、附免责声明）。
 
-- 注册 / 登录（JWT，bcrypt 存口令）
-- 拍照或相册上传 → 豆包视觉识别菜品、分量、热量与三大营养素 → 结果可逐项改分量并自动重算
-- 记录落库（SQL Server），按天/按周聚合
-- 单餐 AI 点评（三段式：结构评价 / 值得保持 / 调整建议），固定附免责声明
-- 健康咨询（会话 + 历史上下文 + 近 7 日饮食摘要）作为辅助功能，命中医疗越界表述自动改写为安全回答
-- 体重记录与趋势（近 7 天 / 30 天 / 全部，含目标线，同步到用户档案）
-- 饮水打卡（8 杯 / 2000ml）、运动记录（MET × 体重估算消耗）、轻断食（14:10 / 16:8 / 18:6 / 20:4，空腹与进食窗口）
-- 食物图鉴：65 种食物按分类浏览、搜索、营养构成与一键加入今日
-- 7 天减脂食谱：每日四餐、食材与热量、单餐记入今日、设为今日计划
-- 收藏、反馈、标签字典
-- 双端差异化布局：手机（底部五 Tab + 中央识别按钮）/ 桌面（左侧栏 + 两栏）
+---
 
-## 二、目录
+## 一、核心功能与 AI 能力
 
+| 模块 | 核心功能 | AI 能力类型 |
+|---|---|---|
+| **AI 视觉识餐中心** | 拍照/相册识餐（2D 空间 AR 热量标签、逐项改分量自动重算、AI 对话微调、原图/卡通滤镜切换）、包装食品配料表与营养成分表红绿灯扫描（Nutri-Score A–E）、条形码查营养（Open Food Facts + NOVA 分级）、语音/文字一句话记餐 | 多模态图像识别、结构化营养推理、自然语言解析 |
+| **模型驱动饮食 Agent** | 3D 伴侣机器人独立悬浮窗，内置 5 项本地数据库工具（查询今日营养、检索 65 种食物库、自主写入饮食记录、打卡饮水、汇总 7 日趋势），由大模型自主决策调用顺序与结束时机，并展示透明工具调用轨迹 | Tool-Calling 自主 Agent 闭环 |
+| **体征与习惯闭环** | 复古薄荷绿半圆体重秤仪表盘与趋势折线（7天/30天/全部 + 目标线）、围度记录（腰臀比 WHR）、饮水打卡、轻断食实时计时（14:10 / 16:8 / 18:6 / 20:4）、运动消耗（MET 与香蕉趣味换算）、每日健康习惯打卡 | 结合体征上下文动态计算预算与洞察 |
+| **AI 定制食谱与发现** | 按个人档案与热量预算实时生成 7 天个性化食谱、单餐 AI 智能换菜、自动去重分区买菜清单、食物扭蛋机、AI 冰箱余额大厨、65 种食物图鉴与双食物营养对比 PK | 个性化规划生成、受限预算食谱推理 |
+| **深度报告与可视化** | 现状分析（BMI 彩虹仪表盘、风险分级条、8 周趋势预测）、单餐 AI 三段式点评、AI 今日实时洞察与下一餐推荐、近 7 日三大营养素折线、五维营养雷达图、28 天自律热力图、成就徽章墙、CSV 导出与高清 PNG 报告海报 | 趋势总结、结构化饮食洞察 |
+| **管理后台 (`/admin/`)** | 数据看板、AI 引擎与提示词模板管理、饮食与咨询内容审核、用户启禁与密码重置、食物热量库维护、标签字典、反馈处理、更新记录双写 | AI 总开关与提示词热配置 |
+
+---
+
+## 二、双端安装包与 1 分钟快速体验
+
+安装包位于 `releases/` 目录（二进制安装包已由 `.gitignore` 排除，随课程交付包或网盘一并提供）：
+
+1. **Windows 独立桌面版**：`饮食健康顾问-Windows桌面版-v1.2.0.exe`
+   - 基于 **PyWebview + 本地 FastAPI + 零配置 SQLite**，无需安装 Python 或 SQL Server，双击即开 `1280×840` 桌面专属左侧栏 + 双栏 Bento 界面。
+   - 自动在 `%LOCALAPPDATA%\AIDietAdvisor\health_advisor.db` 初始化 13 张本地表、65 种标准食物库与冷启动示例餐食，关闭重开数据持久化保存。
+2. **Android 独立手机版**：`饮食健康顾问-Android手机版-v1.2.0.apk`（已同步 v1.2.1 拍照与排版优化）
+   - 内置原生本地 SQLite 数据库（`health_advisor_mobile.db`）、`FileProvider` 原生拍照压缩与原生 HTTPS 通道，手机端 `<768px` 自动启用专属清新青柠 UI，并将「记录」页清晰分离为 **🍽️ 饮食记录 / 💪 体征打卡 / ✨ 发现与速查** 三个即时切换分组。
+3. **默认体验账号**
+   - 普通用户：`demo` / `demo123`（首次使用自动弹出 3 步新手引导，支持一键导入示例餐食）
+   - 管理后台：`admin` / `admin123`（`/admin/`）
+
+---
+
+## 三、本地源码运行步骤
+
+### 1. 环境准备
+- Python 3.10+（推荐 3.10–3.12）
+- 克隆仓库并安装依赖：
+  ```bash
+  cd server
+  pip install -r requirements.txt
+  ```
+
+### 2. 配置环境变量
+将 `server/.env.example` 复制为 `server/.env`，填入你的文本/视觉 API Key：
+- **零配置模式（推荐）**：保持 `DB_MODE=sqlite`，首次启动自动建表并写入种子数据，无需任何外部数据库。
+- **SQL Server 模式（可选）**：设置 `DB_MODE=mssql`，并依次执行 `server/sql/01_schema.sql` → `04_v07_ai_upgrade.sql`。
+
+### 3. 启动桌面版或本地服务
+```bash
+# 方式 A：启动 Windows 独立桌面窗口（PyWebview）
+python desktop_app.py
+
+# 方式 B：启动本地 FastAPI 服务（浏览器访问 http://127.0.0.1:8000/）
+cd server
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
+
+---
+
+## 四、目录结构
+
+```text
 ai-diet-advisor/
-├─ server/                  FastAPI 后端
+├─ desktop_app.py              # Windows 独立桌面启动器（PyWebview + 内嵌 FastAPI + SQLite）
+├─ start_server.bat            # Windows 一键启动本地服务脚本
+├─ CHANGELOG.md                # 完整版本迭代记录（v0.1.0 ~ v1.2.1）
+├─ README.md                   # 项目说明（本文件）
+├─ releases/
+│  └─ 安装说明.txt              # 双端安装包运行与验收说明
+├─ server/
+│  ├─ .env.example             # 环境变量模板（真实 .env 已 gitignore）
+│  ├─ requirements.txt         # Python 依赖清单
 │  ├─ app/
-│  │  ├─ main.py            入口（挂载 API / 上传目录 / 网页）
-│  │  ├─ config.py          读取 server/.env
-│  │  ├─ db.py              SQLAlchemy + pyodbc
-│  │  ├─ models.py          9 张表的 ORM 映射
-│  │  ├─ security.py        JWT + bcrypt
-│  │  ├─ ai.py              视觉（方舟）与文本（DeepSeek）适配
-│  │  └─ routers/           auth / records / reports / chat / misc
-│  ├─ sql/01_schema.sql     建库建表建索引
-│  ├─ sql/02_seed.sql       管理员、演示用户、标签、AI 模板
-│  ├─ sql/03_features.sql   食物热量库（65 种）+ 更新记录表
-│  ├─ uploads/              用户上传原图（按月分目录）
-│  └─ .env                  本机配置（含 Key，勿外传）
-├─ web/                     网页预览（原生 HTML/CSS/JS，无构建）
-│  ├─ admin/                管理后台（/admin/）
-│  └─ js/cartoon.js         上传图片卡通化（Canvas 平滑 + 色阶 + 墨线）
-├─ testdata/meal1.jpg       联调用餐食图
-└─ start_server.bat         一键启动
+│  │  ├─ main.py               # FastAPI 入口、静态资源与统一异常处理
+│  │  ├─ config.py             # SQLite / SQL Server 双模式与热配置
+│  │  ├─ db.py                 # SQLAlchemy 引擎与会话管理
+│  │  ├─ models.py             # 13 张业务表 ORM 定义
+│  │  ├─ sqlite_init.py        # 本地 SQLite 自动建表与冷启动种子写入
+│  │  ├─ seed_data.json        # 65 种标准食物库、AI 模板、标签与更新日志
+│  │  ├─ security.py           # JWT + bcrypt 鉴权
+│  │  ├─ ai.py                 # 视觉识别 + 文本推理 + Tool-Calling Agent 引擎
+│  │  └─ routers/              # auth / records / reports / plans / chat / foods / misc / admin
+│  └─ sql/                     # SQL Server 建库与增量脚本（01~04）
+├─ web/                        # 双端响应式前端源码（原生 HTML/CSS/JS，支持 5 套主题）
+│  ├─ index.html               # 用户端单页入口
+│  ├─ css/app.css              # 双端视觉系统（含手机端防裁切与 3 分组切换）
+│  ├─ js/api.js                # 统一 API 客户端
+│  ├─ js/app.js                # 全模块视图、冷启动引导与异常恢复交互
+│  ├─ js/cartoon.js            # Canvas 餐食图片速绘卡通滤镜
+│  ├─ js/preview-shim.js       # 静态预览适配层
+│  ├─ assets/foods/            # 20 张高清实拍美食与健康餐盘图
+│  └─ admin/                   # Web 管理后台（/admin/）
+├─ android_client/             # Android 原生端归档源码（Kotlin + Manifest + FileProvider + 脱敏模板）
+└─ testdata/meal1.jpg          # 视觉识别联调测试图
 ```
 
-## 三、启动
+---
 
-1. 建库（只需一次）：
-   ```
-   cd server\sql
-   sqlcmd -S .\SQLEXPRESS -E -C -f 65001 -i 01_schema.sql
-   sqlcmd -S .\SQLEXPRESS -E -C -f 65001 -i 02_seed.sql
-   sqlcmd -S .\SQLEXPRESS -E -C -f 65001 -i 03_features.sql
-   ```
-2. 启动服务：双击 `start_server.bat`，或
-   ```
-   cd server
-   python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
-   ```
-3. 浏览器打开 http://127.0.0.1:8000/ ，管理后台 http://127.0.0.1:8000/admin/
+## 五、本地数据库设计（13 张表）
 
-账号：`demo / demo123`（普通用户）、`admin / admin123`（管理员）。
+通过 SQLAlchemy ORM 统一支持 **本地 SQLite（零配置）** 与 **SQL Server Express**：
 
-## 四、接口一览
+| 序号 | 表名 | 用途 |
+|---|---|---|
+| 1 | `app_user` | 用户账号、bcrypt 密码、身高/体重/年龄/目标档案与角色 |
+| 2 | `food_record` | 饮食记录、餐次、菜品 JSON、总热量与三大营养素、图片路径 |
+| 3 | `food_ai_comment` | AI 生成的单餐三段式点评 |
+| 4 | `health_chat_session` | AI 营养师与 Agent 咨询会话 |
+| 5 | `health_chat_msg` | 会话多轮消息上下文 |
+| 6 | `collect` | 收藏的食谱、常吃食物与咨询建议 |
+| 7 | `feedback` | 用户反馈与后台处理状态 |
+| 8 | `tag` | 饮食与健康标签字典 |
+| 9 | `ai_template` | 可热更新的 AI 系统提示词模板 |
+| 10 | `food_catalog` | 内置 65 种常见食物热量与营养成分库 |
+| 11 | `app_changelog` | 前后台同步的版本更新记录 |
+| 12 | `user_health_state` | 体重趋势、饮水、运动、轻断食、围度与习惯打卡同步状态 |
+| 13 | `ai_meal_plan` | AI 实时定制的 7 天个性化减脂/增肌食谱 |
+
+---
+
+## 六、关键接口一览
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | /api/auth/register · /api/auth/login | 注册 / 登录 |
-| GET·PUT | /api/profile | 档案读写 |
-| POST | /api/recognize | 上传图片识别（multipart，字段 file） |
-| GET·POST·PUT·DELETE | /api/records | 记录列表 / 手动录入 / 修正 / 删除 |
-| POST | /api/records/{id}/comment | 生成单餐点评 |
-| GET | /api/reports/daily · /api/reports/weekly | 日报 / 周报 |
-| GET | /api/reports/weekly/summary | AI 周总结 |
-| GET·POST·DELETE | /api/chat/sessions | 咨询会话 |
-| POST | /api/chat/sessions/{id}/messages | 发消息并取三段式回答 |
-| GET·POST·DELETE | /api/collects | 收藏 |
-| POST | /api/feedback | 反馈 |
-| GET | /api/tags | 标签字典 |
-| GET | /api/foods · /api/foods/hot · /api/foods/categories | 食物热量库搜索 / 热门 / 分类 |
-| GET | /api/changelogs | 更新记录（前台可见） |
-| GET·POST·PUT·DELETE | /api/admin/foods · /api/admin/changelogs | 管理后台：食物库与更新记录维护 |
-| GET | /api/admin/stats · /users · /feedbacks | 管理后台：概览、用户、反馈 |
-| GET | /api/health | 模型连通状态 |
+| `POST` | `/api/auth/register` · `/api/auth/login` | 用户注册 / JWT 登录 |
+| `GET` · `PUT` | `/api/profile` · `/api/health-state` | 身体档案与体征状态读写 |
+| `POST` | `/api/recognize` · `/api/recognize/text` · `/api/recognize/label` | 拍照识餐 / 一句话记餐 / 配料表红绿灯扫描 |
+| `GET` · `POST` · `PUT` · `DELETE` | `/api/records` | 饮食记录查询、新增、修正分量与删除 |
+| `POST` | `/api/records/{id}/comment` · `/ai-refine` | AI 单餐三段式点评 / 对话微调识别结果 |
+| `GET` | `/api/reports/daily` · `/daily/insight` · `/weekly` · `/heatmap` | 日报、AI 实时洞察、周报趋势与五维雷达/热力图 |
+| `GET` · `POST` | `/api/plans/current` · `/plans/generate` · `/plans/{id}/swap-meal` | AI 定制 7 天食谱与单餐智能换菜 |
+| `POST` | `/api/chat/agent` · `/api/chat/sessions/{id}/messages` | Tool-Calling 饮食 Agent / AI 营养师对话 |
+| `POST` | `/api/ai/fridge-cook` · `/api/ai/food-compare` | AI 冰箱余额大厨 / 双食物营养对比 PK |
+| `GET` | `/api/foods` · `/api/foods/barcode/{code}` | 65 种食物图鉴检索 / Open Food Facts 条形码查营养 |
+| `GET` | `/api/health` | AI 引擎连通状态与总开关检测 |
 
-统一返回：`{ "code": 0, "message": "ok", "data": ... }`；业务错误码 1001 参数 / 1002 未登录 / 1003 权限 / 1004 不存在 / 2001 超时 / 2002 AI 异常 / 3001 服务器错误。
+---
 
-## 五、AI 通道
+## 七、迭代演进记录（完整 10+ 轮）
 
-- 视觉：火山方舟（豆包）`ARK_VISION_MODEL`，OpenAI 兼容接口，图片压缩到 1024、JPEG 85 后 base64 传入，要求只返回 JSON。
-- 文本：DeepSeek `deepseek-chat`，用于单餐点评、周总结、健康咨询。
-- 失败即报错，不返回编造结果；评语与咨询固定附免责声明。
-- **直连**：httpx 关闭 `trust_env`。Windows 全局代理会重置方舟连接（WinError 10054），关闭后识别恢复正常；若部署环境必须走代理，可在 `server/app/ai.py` 中单独传入 `proxy=`。
+详细变更见 [CHANGELOG.md](CHANGELOG.md)：
 
-## 六、Flutter 工具链（已装）
-
-| 组件 | 位置 / 版本 | 状态 |
+| 版本 | 日期 | 核心迭代内容 |
 |---|---|---|
-| Flutter SDK | `D:\dev\flutter`，3.50.2 stable | ✅ `flutter doctor` 通过 |
-| Dart | 3.14.2（随 SDK） | ✅ |
-| Android SDK | `D:\dev\android-sdk`，platform 35/36、build-tools 35/36、platform-tools | ✅ Android toolchain 通过 |
-| JDK | 17（Microsoft OpenJDK） | ✅ |
-| Chrome | 已有 | ✅ Web 调试可用 |
-| VS Build Tools（Desktop C++） | 未安装 | ❌ 安装器引擎报“未指定的错误”（42/3/87），需修复 Installer 或换机 |
-| Windows 开发者模式 | 已开启（注册表 AllowDevelopmentWithoutDevLicense=1） | ✅ |
-| Android 出包 | app-debug.apk 151MB | ✅ 已跑通 `flutter build apk --debug` |
-
-已生成 Flutter 工程：`client/`（junction 指向 `D:\dev\diet_advisor_client`）。
-
-**为什么工程在 D 盘**：Gradle / CMake / Kotlin 在中文路径下会分别报错（`Non-ASCII path`、CMake file-api `MalformedJsonException`、增量缓存 `.tab` 关闭失败），所以 Flutter 工程必须放在纯 ASCII 路径。工作区里的 `client` 是指向 D 盘的目录联接，编辑照常。
-
-构建 APK 的环境变量与命令（缺一不可）：
-
-```
-PUB_HOSTED_URL=https://pub.flutter-io.cn
-FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn
-ANDROID_HOME=ANDROID_SDK_ROOT=D:\dev\android-sdk
-JAVA_HOME=C:\Program Files\Microsoft\jdk-17.0.21.102-hotspot
-TEMP=TMP=D:\dev\tmp                 # 用户目录含中文，VS/CMake 需要 ASCII 临时目录
-GRADLE_USER_HOME=D:\dev\gradle_home # 避免 Gradle 缓存在中文路径下产生非法 JSON
-cd D:\dev\diet_advisor_client
-flutter build apk --debug
-```
-
-产物：`D:\dev\diet_advisor_client\build\app\outputs\flutter-apk\app-debug.apk`（已复制到 `dist/app-debug.apk`，151MB，debug 包）。
-
-**已绕过的坑**：
-- `android/ gradle.properties` 增加 `android.overridePathCheck=true` 与 `kotlin.incremental=false`。
-- Gradle 发行版改走腾讯镜像（`mirrors.cloud.tencent.com`），否则 services.gradle.org 下载失败。
-- 移除了 `shared_preferences`：它 2.5.5 依赖 `jni`，而 `jni` 的 CMake 构建在 Windows 上会触发 AGP 的 JSON 解析缺陷。登录态先改用文件存储（`path_provider`）或后续锁定旧版 `shared_preferences`。
-
-环境变量（用户级，已写入）：
-`PUB_HOSTED_URL=https://pub.flutter-io.cn`、`FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn`、
-`ANDROID_HOME=ANDROID_SDK_ROOT=D:\dev\android-sdk`、`GRADLE_USER_HOME=D:\dev\gradle_home`、
-PATH 追加 `D:\dev\flutter\bin` 等。
-
-Windows EXE 仍缺 VS 生成工具：本机 VS Installer 引擎报“未指定的错误”（退出码 42 / 3 / 87），已尝试 bootstrapper 与 setup.exe 的静默/被动安装、ASCII 临时目录，均失败。需要修复 VS Installer 或换一台机器安装「使用 C++ 的桌面开发」工作负载。
-
-## 七、v0.4.0—v0.6.0 新增能力
-
-### 1. 内置食物热量库
-- 表 `food_catalog`，65 种常见食物（主食 / 蛋白质 / 蔬菜 / 水果 / 家常菜 / 饮品 / 零食），字段含每 100 克热量、碳水、蛋白质、脂肪、膳食纤维、钠、GI、默认份量。
-- 首页「热量速查」支持关键词搜索（名称 / 别名 / 分类）、热门快捷标签，点「加入今日」按默认份量直接落一条记录。
-- 数据参考《中国食物成分表》常见值，仅作参考；管理员可在后台增删改。
-
-### 2. 卡通化界面
-- 设计参考（全网检索后落地）：Bento Bunny 的圆润吉祥物、Yazio 的薄荷强调色与浅色舞台、Google Health / Headspace 的奶油米白底与马卡龙数据卡、Foodify 的简洁食物插画、手绘涂鸦贴纸风。
-- 具体实现：奶油米白底 `#fbf7ef` + 低透明度手绘涂鸦底纹；马卡龙纸卡（薄荷 / 奶油黄 / 蜜桃）；24px 大圆角与柔和阴影；原创「小食」碗仔吉祥物（SVG，带描边、腮红、嫩芽）；漂浮动效 9—13 秒缓动，避免生硬。
-- 双端一致：手机底部悬浮圆角 Tab，桌面前左侧栏，同一套变量。
-
-### 3. 图片卡通化（手机端同样生效）
-- `web/js/cartoon.js`：三遍盒式平滑 → 9 级色阶压缩 → 轻微提饱和与暖调 → Sobel 边缘墨线，输出「画出来」的效果；保留「原图 / 卡通」切换。
-- 纯前端 Canvas 实现，不上传额外图片、不增加接口耗时。
-
-### 4. 管理后台与更新记录双写
-- `http://127.0.0.1:8000/admin/`：概览、食物热量库维护、更新记录维护、用户列表、反馈处理。
-- 更新记录同时写入仓库 `CHANGELOG.md` 与数据库 `app_changelog`，前台「我的设置 → 更新记录」可查看。
-
-### 5. v0.5.0「食物图鉴」视觉系统
-- 参考个人作品集的编辑式排版与材质层次，并在以下方面进一步升级：奶油纸感底色、植物学线稿背景、章节编号（01/02）+ 英文小标、Bahnschrift 数字与衬线斜体点缀、发丝分隔线。
-- 首屏：圆形插画舞台 + 环绕滚动英文 + 漂浮数据卡 + 桌面端鼠标视差；吉祥物与手绘贴纸保持亲和力。
-- 组件：纸卡双层虚线边框、内高光、逐级入场动画、数字滚动、悬停抬升；报告 / 历史 / 设置统一为「章节头 + 数据条 + 纸卡」结构。
-- 保持移动端一致的悬浮 Tab 与单列 Bento，不牺牲可读性。
-
-### 6. v0.6.0「一拍即食」识别中心
-- 首页第一视觉层级是深绿色 AI 拍照识别卡：照片 + 扫描框 + AR 菜品标签 + 拍照/相册入口；热量环、四项体征、今日记录与热量速查都围绕识别展开。
-- AI 营养师改为辅助：桌面侧栏、手机底部 Tab 与首页辅助卡均标注「辅助」，文案强调「识别和记录之后再看整体」。
-- 新增轻断食卡与浮层（方案、开始时间、进度环、进食窗口）；体重浮层新增趋势图与目标线；运动浮层显示每个项目的预计消耗。
-- 新增食物图鉴页与 7 天减脂食谱页，手机端在首页提供三宫格入口，桌面端进入左侧栏；识别结果页增加 AR 标签与「这一餐的结构」摘要。
-- 手机端细节：底部五 Tab 与中央悬浮识别按钮、安全区适配、区块标题两行排版、浮层按钮不换行、操作后保持滚动位置。
-
-## 八、已知限制 / 下一步
-
-- 管理后台（M6）已提供基础版（食物库 / 更新记录 / 用户 / 反馈），更细的运营统计待补。
-- Flutter 客户端界面尚未迁移（只有骨架）；后端 API 已按可复用方式设计。
-- 周报暂为热量趋势 + AI 总结，营养素趋势图待补。
-- 电脑端 EXE 仍受 VS 生成工具安装失败阻塞。
-
-## 九、迭代记录
-
-| 日期 | 里程碑 | 内容 |
-|---|---|---|
-| 2026-12-05 | M1 | 建库建表、种子数据、FastAPI 骨架、JWT 登录、档案、网页登录页 |
-| 2026-12-05 | M2 | 视觉识别接通、记录落库与修正、单餐点评、日报/周报、健康咨询、收藏/反馈、双端布局 |
-| 2026-12-05 | M0-工具链 | Flutter 3.50.2 + Android SDK 36 + JDK17 安装完成；开发者模式开启；VS 安装器报错未解决 |
-| 2026-12-05 | M0-出包 | Flutter 工程迁至 `D:\dev\diet_advisor_client`，绕过中文路径与 jni/CMake 缺陷，`app-debug.apk` 构建成功 |
-| 2026-12-05 | v0.2.0 | 代码纳入 GitHub 私有仓库，建立 `.gitignore` 与 `CHANGELOG.md` |
-| 2026-12-05 | v0.3.0 | Web 管理后台（概览 / 食物库 / 更新记录 / 用户 / 反馈） |
-| 2026-12-05 | v0.4.0 | 内置 65 种食物热量库与首页速查；卡通化界面改版（奶油底 + 马卡龙纸卡 + 手绘涂鸦 + 原创吉祥物）；上传图片卡通化；历史记录可编辑；更新记录双写 |
-| 2026-12-05 | v0.5.0 | 食物图鉴视觉系统：编辑式章节排版、植物学线稿与纸感、圆形插画舞台与环绕文字、数据条、Bento 布局、鼠标视差与数字滚动；报告/历史/设置统一升级 |
-| 2026-12-10 | v0.6.0 | 识别中心化移动优先首页、AR 标签与结构摘要、四项体征、体重趋势、轻断食、食物图鉴、7 天减脂食谱、AI 营养师辅助化；修复系统代理导致的 AI 连接重置 |
+| **v0.1.0–v0.3.0** | 2026-12-05 | FastAPI + 数据库基线、视觉识餐、单餐点评、日报/周报、管理后台与双写机制 |
+| **v0.4.0–v0.5.0** | 2026-12-05 | 65 种内置食物库、Canvas 卡通滤镜、「食物图鉴」编辑式视觉系统 |
+| **v0.6.0** | 2026-12-10 | 识别中心化移动优先首页、AR 标签、轻断食、体重趋势、修复系统代理导致的 AI 连接重置 |
+| **v0.7.0** | 2026-12-10 | 彻底落实 AI 主体依赖（AI 定制食谱/换菜、今日洞察、一句话记餐、2D AR 锚点）、后台六大模块 |
+| **v0.8.0–v0.9.0** | 2026-12-11 | 主题工作室、配料表红绿灯、冰箱余额大厨、食物 PK、五维雷达/热力图/海报、语音记餐、扫码查营养、BMR/TDEE、智能买菜清单 |
+| **v1.0.0–v1.1.0** | 2026-12-14 | 清新青柠移动端 1:1 视觉重构、热量公式卡、体重秤表盘、食物扭蛋机、20 张高清实拍图、3D 伴侣机器人悬浮窗 |
+| **v1.2.0** | 2026-12-14 | 模型驱动 Tool-Calling 饮食 Agent、冷启动 3 步引导、断网与识图失败优雅恢复、Windows EXE 与 Android APK 双端打包 |
+| **v1.2.1** | 2026-12-14 | 修复 Android 拍照识别无反应（`FileProvider` + 原生拍照压缩与 HTTPS 通道）、消除移动端右侧裁切并将记录页清晰分离为 3 分组 |

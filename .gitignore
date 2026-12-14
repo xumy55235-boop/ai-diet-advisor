@@ -1,6 +1,7 @@
 # secrets / local config
 server/.env
 .env
+*android_cfg.js
 *.log
 
 # python
