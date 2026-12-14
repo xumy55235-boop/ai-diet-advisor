@@ -1686,3 +1686,334 @@ html:not([data-theme="night"]) .vital-card.v-fast { background: linear-gradient(
   .metab-grid { grid-template-columns: 1fr; }
   .grocery-groups { grid-template-columns: 1fr; }
 }
+
+/* ==========================================================================
+   v1.0.0 参考图 1:1 视觉重构：清新青柠 + 纯白圆角卡片设计系统（手机端 1:1 + 桌面端适配）
+   默认主题：fresh（清新青柠，还原 4 张参考图质感）；保留 botanical / night / citrus / mist 切换
+   ========================================================================== */
+:root {
+  --ivory: #f4f7f4;
+  --paper: #ffffff;
+  --paper-2: #f6f9f6;
+  --ink: #1e2621;
+  --ink-2: #525f57;
+  --muted: #8b968f;
+  --faint: #aeb8b1;
+  --pine: #1ea861;
+  --pine-2: #34c274;
+  --lime: #d8f59a;
+  --lime-soft: #eefad4;
+  --sage: #d5f0df;
+  --sage-soft: #eaf8ef;
+  --butter: #ffe08a;
+  --peach: #ffd8c2;
+  --clay: #f0834a;
+  --gold: #d99b2b;
+  --line: #eaefea;
+  --line-2: #dce4dd;
+  --shadow: 0 14px 32px -18px rgba(24, 58, 38, .16);
+  --shadow-soft: 0 8px 20px -12px rgba(24, 58, 38, .12);
+}
+
+html:not([data-theme]) body,
+html[data-theme="fresh"] body {
+  background: #f4f7f4;
+  background-image:
+    radial-gradient(620px 340px at 15% 0%, rgba(212, 245, 148, .72) 0%, rgba(212, 245, 148, 0) 70%),
+    radial-gradient(560px 320px at 90% 2%, rgba(190, 244, 214, .65) 0%, rgba(190, 244, 214, 0) 68%),
+    linear-gradient(180deg, #e5f8c3 0%, #f1fbe3 160px, #f4f7f4 340px);
+  background-attachment: fixed;
+}
+html:not([data-theme]) .grain,
+html[data-theme="fresh"] .grain,
+html:not([data-theme]) .decor .botanical,
+html[data-theme="fresh"] .decor .botanical { opacity: .035; }
+
+html:not([data-theme]) .sidebar,
+html[data-theme="fresh"] .sidebar {
+  background: rgba(255, 255, 255, .92);
+  border-right: 1px solid #e8eee9;
+}
+html:not([data-theme]) .side-nav a.active,
+html[data-theme="fresh"] .side-nav a.active {
+  background: linear-gradient(120deg, #e8f9d0, #dff6eb);
+  color: #158249;
+}
+html:not([data-theme]) .card,
+html[data-theme="fresh"] .card {
+  background: #ffffff;
+  border: 1px solid #eef2ee;
+  border-radius: 22px;
+  box-shadow: 0 10px 26px -18px rgba(20, 56, 34, .18);
+}
+
+/* 经典松柏图鉴主题（作为可选主题保留） */
+html[data-theme="botanical"] {
+  --ivory: #f7f2e6; --paper: #fffdf7; --paper-2: #fdf8ec;
+  --ink: #1d2a22; --ink-2: #4c5a50; --muted: #8b958c; --faint: #a9b3aa;
+  --pine: #17483a; --pine-2: #2b6b51; --sage: #cfe3d3; --sage-soft: #e9f2ea;
+  --butter: #f6dc9b; --peach: #f4c6ae; --clay: #c97b57; --gold: #b08a45;
+  --line: #e7dcc6; --line-2: #d9cbb0;
+}
+html[data-theme="botanical"] body {
+  background: #f7f2e6;
+  background-image:
+    radial-gradient(1000px 700px at 6% -12%, #fffdf6 0%, rgba(255, 253, 246, 0) 60%),
+    radial-gradient(820px 620px at 104% 4%, rgba(207, 227, 211, .55) 0%, rgba(207, 227, 211, 0) 62%),
+    linear-gradient(165deg, #f9f4e9 0%, #f4eee0 52%, #f8f2e5 100%);
+}
+
+/* 1:1 首页顶部搜索胶囊栏（参考图 1 & 4） */
+.ref-top-search {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 12px;
+}
+.ref-search-pill {
+  flex: 1; display: flex; align-items: center; gap: 8px; height: 42px;
+  padding: 0 14px; border-radius: 999px; background: var(--paper);
+  border: 1px solid var(--line); box-shadow: var(--shadow-soft);
+}
+.ref-search-pill input {
+  flex: 1; border: 0; background: transparent; outline: none; font-size: 13.5px; color: var(--ink);
+}
+.ref-search-pill button {
+  border: 0; background: transparent; color: var(--pine); padding: 4px; display: grid; place-items: center;
+}
+.ref-search-pill svg { width: 19px; height: 19px; }
+.ref-streak-pill {
+  display: inline-flex; align-items: center; gap: 5px; height: 42px; padding: 0 13px;
+  border-radius: 999px; background: var(--paper); border: 1px solid var(--line);
+  font-size: 12px; font-weight: 700; color: var(--ink); box-shadow: var(--shadow-soft); flex: none;
+}
+.ref-streak-pill b { color: #e87a24; font-family: var(--display); font-size: 14px; }
+
+/* 1:1 吉祥物「食物扭蛋机」横幅（参考图 1 & 3） */
+.gacha-banner {
+  position: relative; display: flex; align-items: center; gap: 12px;
+  padding: 11px 16px; border-radius: 18px; margin-bottom: 14px; cursor: pointer;
+  background: linear-gradient(100deg, #fff5eb 0%, #fffaf2 55%, #f3fce8 100%);
+  border: 1px solid #f5e2cf; box-shadow: var(--shadow-soft); transition: .2s;
+}
+html[data-theme="night"] .gacha-banner {
+  background: linear-gradient(100deg, #24211b, #1a2a23); border-color: var(--line-2);
+}
+.gacha-banner:hover { transform: translateY(-1px); }
+.gacha-mascot { width: 42px; height: 42px; flex: none; }
+.gacha-banner .gb-txt { flex: 1; min-width: 0; }
+.gacha-banner .gb-txt b { display: block; font-size: 13px; color: #c96228; }
+html[data-theme="night"] .gacha-banner .gb-txt b { color: var(--butter); }
+.gacha-banner .gb-txt small { display: block; font-size: 11.5px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gacha-banner .gb-go {
+  padding: 5px 11px; border-radius: 999px; background: #ff8a4c; color: #fff;
+  font-size: 11px; font-weight: 700; flex: none;
+}
+
+/* 1:1 圆形 7 日日历条（参考图 2 左） */
+.circle-week-strip {
+  display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px;
+  padding: 10px 12px; border-radius: 20px; background: var(--paper);
+  border: 1px solid var(--line); box-shadow: var(--shadow-soft); margin-bottom: 14px;
+}
+.cw-day {
+  border: 0; background: transparent; padding: 4px 0; display: flex; flex-direction: column;
+  align-items: center; gap: 5px; color: var(--muted); transition: .18s;
+}
+.cw-day small { font-size: 10.5px; }
+.cw-day span {
+  width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+  font-family: var(--display); font-size: 13px; font-weight: 700; color: var(--ink);
+  border: 1.5px solid var(--line); background: var(--paper-2);
+}
+.cw-day.active { color: var(--pine); font-weight: 700; }
+.cw-day.active span {
+  background: var(--lime-soft); border-color: var(--pine); color: var(--pine);
+  box-shadow: 0 0 0 3px rgba(30, 168, 97, .14);
+}
+
+/* 1:1 首页主网格（手机端单列 1:1 还原；桌面端 2 栏 Bento） */
+.ref-home-grid { display: grid; grid-template-columns: 1.2fr .95fr; gap: 16px; align-items: start; }
+
+/* 1:1「饮食 & 运动」热量公式卡（参考图 1 左） */
+.formula-card {
+  background: var(--paper); border-radius: 24px; padding: 18px 18px 16px;
+  border: 1px solid var(--line); box-shadow: var(--shadow); position: relative; overflow: hidden;
+}
+.formula-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.formula-head h3 { margin: 0; font-size: 16px; font-weight: 800; color: var(--ink); display: flex; align-items: center; gap: 4px; }
+.formula-analysis-tag {
+  border: 0; padding: 5px 12px; border-radius: 999px;
+  background: linear-gradient(120deg, #dcf5a6, #c6f0b8); color: #196b42;
+  font-size: 11.5px; font-weight: 700; transition: .18s;
+}
+.formula-analysis-tag:hover { filter: brightness(.96); }
+.formula-eq {
+  display: grid; grid-template-columns: 1.25fr auto 1fr auto 1fr auto 1fr; align-items: center;
+  text-align: center; padding: 14px 10px; border-radius: 18px;
+  background: var(--paper-2); border: 1px solid var(--line); margin-bottom: 14px;
+}
+.formula-eq .eq-item small { display: block; font-size: 10.5px; color: var(--muted); margin-bottom: 2px; }
+.formula-eq .eq-item b { font-family: var(--display); font-size: 20px; color: var(--ink); font-weight: 800; }
+.formula-eq .eq-item.main b { font-size: 25px; color: var(--pine); }
+.formula-eq .eq-op { font-family: var(--display); font-size: 15px; color: var(--faint); font-weight: 700; }
+
+/* 5 枚彩色餐次/运动快捷图标（参考图 1 左） */
+.quick-meal-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 14px; }
+.qm-btn {
+  border: 0; background: transparent; padding: 6px 2px; border-radius: 14px;
+  display: flex; flex-direction: column; align-items: center; gap: 5px; transition: .18s;
+}
+.qm-btn:hover { background: var(--paper-2); transform: translateY(-2px); }
+.qm-btn i {
+  font-style: normal; width: 40px; height: 40px; border-radius: 14px;
+  display: grid; place-items: center; font-size: 20px; background: var(--paper-2);
+  border: 1px solid var(--line);
+}
+.qm-btn span { font-size: 11px; color: var(--ink-2); font-weight: 600; }
+
+/* 虚线圆角「拍照记饮食」大按钮（参考图 1 左 & 参考图 2 左） */
+.dashed-scan-btn {
+  width: 100%; height: 48px; border-radius: 999px; border: 1.8px dashed var(--pine);
+  background: linear-gradient(180deg, var(--paper), var(--sage-soft));
+  color: var(--ink); font-size: 15px; font-weight: 800; display: flex; align-items: center;
+  justify-content: center; gap: 8px; transition: .2s;
+}
+.dashed-scan-btn:hover { background: var(--lime-soft); transform: translateY(-1px); }
+.sub-scan-pills {
+  display: flex; gap: 7px; flex-wrap: wrap; justify-content: center; margin-top: 11px;
+}
+.sub-scan-pills button {
+  border: 1px solid var(--line-2); background: var(--paper-2); color: var(--ink-2);
+  border-radius: 999px; padding: 5px 11px; font-size: 11.5px; font-weight: 600; transition: .18s;
+}
+.sub-scan-pills button:hover { border-color: var(--pine); color: var(--pine); background: var(--sage-soft); }
+
+/* 1:1 宏量营养素双列进度卡（参考图 2 左） */
+.macro-duo-card {
+  margin-top: 14px; display: grid; grid-template-columns: 1fr 1.15fr; gap: 12px;
+  background: var(--paper); border-radius: 22px; padding: 16px;
+  border: 1px solid var(--line); box-shadow: var(--shadow-soft); align-items: center;
+}
+.macro-bars-col { display: grid; gap: 10px; }
+.mb-row { display: grid; gap: 4px; }
+.mb-row .mb-top { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--ink-2); }
+.mb-row .mb-top b { font-family: var(--display); color: var(--ink); }
+.mb-row .mb-track { height: 7px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.mb-row .mb-fill { height: 100%; border-radius: 99px; }
+
+/* 1:1 复古薄荷绿半圆体重秤刻度仪表盘（参考图 3 右） */
+.scale-card {
+  background: var(--paper); border-radius: 24px; padding: 18px 18px 16px;
+  border: 1.5px solid var(--line-2); box-shadow: var(--shadow); text-align: center; position: relative;
+}
+.scale-gauge-svg { width: 100%; max-width: 240px; height: auto; display: block; margin: 0 auto; }
+.scale-mid { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; margin-top: -6px; }
+.scale-stat b { display: block; font-family: var(--display); font-size: 18px; color: var(--ink); }
+.scale-stat small { font-size: 11px; color: var(--muted); }
+.scale-mascot-wrap { display: flex; flex-direction: column; align-items: center; }
+.scale-mascot-wrap svg { width: 64px; height: 64px; }
+.scale-pill-btn {
+  margin-top: 12px; width: 100%; padding: 11px 14px; border-radius: 999px;
+  border: 1px solid var(--line-2); background: var(--paper-2); color: var(--ink);
+  display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; font-weight: 700;
+  transition: .18s;
+}
+.scale-pill-btn:hover { border-color: var(--pine); color: var(--pine); }
+
+/* 1:1 2×2 图示体征卡片（参考图 4 左 & 右） */
+.bento-2x2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 14px; }
+.bento-tile {
+  background: var(--paper); border-radius: 22px; padding: 14px 15px;
+  border: 1px solid var(--line); box-shadow: var(--shadow-soft);
+  display: flex; flex-direction: column; justify-content: space-between; min-height: 128px;
+  position: relative; overflow: hidden; cursor: pointer; transition: .18s;
+}
+.bento-tile:hover { transform: translateY(-2px); border-color: var(--pine-2); }
+.bento-tile .bt-top { display: flex; justify-content: space-between; align-items: center; }
+.bento-tile .bt-top b { font-size: 14px; color: var(--ink); }
+.bento-tile .bt-plus {
+  width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line-2);
+  background: var(--paper-2); color: var(--pine); display: grid; place-items: center;
+  font-weight: 800; font-size: 14px; line-height: 1;
+}
+.bento-tile .bt-val { font-family: var(--display); font-size: 23px; font-weight: 800; color: var(--ink); margin: 6px 0 2px; }
+.bento-tile .bt-val small { font-size: 11.5px; font-weight: 600; color: var(--muted); margin-left: 3px; }
+.bento-tile .bt-sub { font-size: 11px; color: var(--muted); line-height: 1.45; }
+.bento-tile .bt-art { position: absolute; right: 10px; bottom: 8px; font-size: 28px; opacity: .85; pointer-events: none; }
+.habit-dots { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
+.habit-dot {
+  padding: 2px 7px; border-radius: 99px; font-size: 10px; font-weight: 600;
+  background: var(--paper-2); color: var(--muted); border: 1px solid var(--line);
+}
+.habit-dot.on { background: var(--lime-soft); color: #196b42; border-color: var(--pine-2); }
+
+/* 1:1 报告页「现状分析：BMI 半圆仪表盘 + 易胖风险 + 身材预测」（参考图 2 右） */
+.report-status-card {
+  background: linear-gradient(180deg, #dcf5a6 0%, #effad6 86px, var(--paper) 86px);
+  border-radius: 26px; padding: 18px 20px 20px; border: 1px solid var(--line);
+  box-shadow: var(--shadow); margin-bottom: 18px;
+}
+html[data-theme="night"] .report-status-card {
+  background: linear-gradient(180deg, #1f3c2d 0%, #192d24 86px, var(--paper) 86px);
+}
+.rs-inner {
+  background: var(--paper); border-radius: 22px; padding: 18px; margin-top: 10px;
+  border: 1px solid var(--line); box-shadow: var(--shadow-soft);
+}
+.bmi-arc-svg { width: 100%; max-width: 260px; height: auto; display: block; margin: 0 auto; }
+.risk-bars { display: grid; gap: 10px; margin-top: 14px; }
+.rb-row { display: grid; grid-template-columns: 56px 1fr; align-items: center; gap: 10px; font-size: 12px; color: var(--ink-2); }
+.rb-track { height: 22px; border-radius: 999px; background: var(--paper-2); overflow: hidden; border: 1px solid var(--line); }
+.rb-fill {
+  height: 100%; border-radius: 999px; padding: 0 10px; display: flex; align-items: center;
+  font-size: 11px; font-weight: 700; color: #fff; white-space: nowrap; min-width: 52px;
+}
+.rb-high { background: linear-gradient(90deg, #f05248, #ff7066); }
+.rb-mid { background: linear-gradient(90deg, #f2913d, #f7b15c); }
+.rb-low { background: linear-gradient(90deg, #f3c63d, #f9d868); color: #543e05; }
+.forecast-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 14px; align-items: end; }
+.fc-step { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.fc-step .fc-val { font-family: var(--display); font-size: 12px; font-weight: 700; color: var(--ink); }
+.fc-step .fc-bar {
+  width: 26px; border-radius: 12px 12px 6px 6px;
+  background: linear-gradient(180deg, #f6c4a4, #f9dfd0); transition: height .3s;
+}
+.fc-step.now .fc-bar { background: linear-gradient(180deg, #64a8f2, #9ec9f8); }
+.fc-step small { font-size: 10.5px; color: var(--muted); }
+
+/* 食物扭蛋机弹窗 */
+.gacha-stage {
+  text-align: center; padding: 18px; border-radius: 20px; margin: 10px 0 14px;
+  background: linear-gradient(145deg, #fff8eb, #eefae1); border: 1.5px dashed var(--pine-2);
+}
+html[data-theme="night"] .gacha-stage { background: linear-gradient(145deg, #1b2d24, #22261c); }
+.gacha-ball {
+  width: 78px; height: 78px; border-radius: 50%; margin: 0 auto 10px; display: grid; place-items: center;
+  font-size: 38px; background: var(--paper); border: 3px solid var(--pine);
+  box-shadow: 0 12px 24px -10px rgba(30, 168, 97, .45); transition: transform .4s;
+}
+.gacha-ball.spin { animation: gachaSpin .55s ease-in-out; }
+@keyframes gachaSpin { 0% { transform: rotate(0) scale(1); } 50% { transform: rotate(360deg) scale(1.16); } 100% { transform: rotate(720deg) scale(1); } }
+
+/* 1:1 手机端底部悬浮药丸导航栏 + 右侧绿色 AI 圆形按钮（参考图 1 左） */
+.tab-ai-fab {
+  width: 50px; height: 50px; border-radius: 50%; border: 0; flex: none;
+  background: linear-gradient(145deg, #2ecc71, #1aa35a); color: #fff;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  box-shadow: 0 10px 22px -6px rgba(26, 163, 90, .65); margin-left: 4px;
+}
+.tab-ai-fab svg { width: 19px; height: 19px; }
+.tab-ai-fab span { font-size: 9px; font-weight: 800; line-height: 1; margin-top: 1px; }
+
+@media (max-width: 767px) {
+  .ref-home-grid { grid-template-columns: 1fr; }
+  .macro-duo-card { grid-template-columns: 1fr; }
+  .formula-eq { padding: 12px 6px; }
+  .formula-eq .eq-item b { font-size: 17px; }
+  .formula-eq .eq-item.main b { font-size: 22px; }
+  .tabbar {
+    left: 14px; right: 14px; bottom: max(12px, env(safe-area-inset-bottom));
+    border-radius: 999px; padding: 6px 10px 6px 14px; height: 64px;
+    background: rgba(255, 255, 255, .96); box-shadow: 0 14px 36px -12px rgba(20, 48, 30, .25);
+    border: 1px solid #e6eee7; display: flex; align-items: center; justify-content: space-between;
+  }
+  html[data-theme="night"] .tabbar { background: rgba(22, 34, 30, .96); border-color: var(--line-2); }
+}

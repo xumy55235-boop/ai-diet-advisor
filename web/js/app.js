@@ -146,12 +146,10 @@ function weightSeries(h) {
   return (h.weights || []).filter((x) => x && Number(x.weight) > 0).sort((a, b) => a.date.localeCompare(b.date));
 }
 
-/* ---------------- AI 引擎状态刷新与工作台 ---------------- */
-function providerShortName(p, model) {
-  if (p === "gemini") return "Gemini 4";
-  if (p === "ark") return "豆包视觉";
-  if (p === "deepseek") return "DeepSeek";
-  return model || "未就绪";
+/* ---------------- AI 引擎状态刷新与工作台（用户端隐藏底层供应商/模型名） ---------------- */
+function providerShortName(p) {
+  if (!p || p === "none") return "未就绪";
+  return "AI 智能引擎";
 }
 
 async function refreshAiStatus() {
@@ -160,15 +158,13 @@ async function refreshAiStatus() {
     state.aiHealth = h;
     const ok = h.master_enabled && h.vision_ready && h.text_ready;
     const partial = h.master_enabled && (h.vision_ready || h.text_ready);
-    const vName = providerShortName(h.active_vision_provider, h.vision_model);
-    const tName = providerShortName(h.active_text_provider, h.model);
     const label = !h.master_enabled
-      ? "AI 已关闭（H1 受限）"
+      ? "AI 服务已暂停"
       : ok
-        ? (vName === tName ? `${vName} 全模态已就绪` : `${vName} + ${tName}`)
+        ? "AI 引擎就绪"
         : partial
-          ? `部分就绪（${vName}/${tName}）`
-          : "AI 未配置";
+          ? "AI 部分就绪"
+          : "AI 待配置";
 
     if ($("#sideStatus")) $("#sideStatus").textContent = label;
     if ($("#topEngineLabel")) $("#topEngineLabel").textContent = label;
@@ -188,37 +184,37 @@ async function refreshAiStatus() {
 
 async function openAiEngineModal() {
   const h = (await refreshAiStatus()) || state.aiHealth || {};
-  const ark = h.providers?.ark || {};
-  const ds = h.providers?.deepseek || {};
+  const vReady = !!h.vision_ready;
+  const tReady = !!h.text_ready;
 
   const { close } = openSheet(`
     <div class="sheet-head">
       <div>
-        <span class="kicker">DUAL-ENGINE AI · 豆包视觉 + DEEPSEEK</span>
-        <h3>AI 双引擎状态与连通性自检</h3>
+        <span class="kicker">AI ENGINE STATUS · 智能健康服务状态</span>
+        <h3>AI 智能服务状态与自检</h3>
       </div>
       <button class="sheet-x" id="engClose">×</button>
     </div>
     <p class="hint" style="text-align:left;margin:8px 0 14px">
-      全站 AI 功能默认直连 <b>火山方舟豆包视觉</b>（餐食识图 / 配料表红绿灯扫描）与 <b>DeepSeek</b>（7 天定制食谱 / 冰箱大厨 / 食物 PK / 单餐点评 / 营养师），国内免代理稳定运行。
+      系统内置 <b>AI 视觉识别通道</b>（拍餐食、扫配料表）与 <b>AI 营养推理通道</b>（定制食谱、冰箱配餐、食物对比、营养师咨询），全链路实时提供健康参考。
     </p>
 
     <div class="engine-status-grid" style="grid-template-columns:repeat(2,1fr)">
-      <div class="eng-stat ${ark.ready ? "ok" : "off"}">
+      <div class="eng-stat ${vReady ? "ok" : "off"}">
         <span class="kicker">VISION · 视觉识图通道</span>
-        <b>豆包视觉 (火山方舟)</b>
-        <small>${ark.ready ? "已就绪 · 国内直连 · " + esc(ark.model || "") : "未配置"}</small>
+        <b>AI 视觉识别引擎</b>
+        <small>${vReady ? "运行正常 · 已就绪" : "服务未就绪"}</small>
       </div>
-      <div class="eng-stat ${ds.ready ? "ok" : "off"}">
-        <span class="kicker">TEXT · 文本与食谱通道</span>
-        <b>DeepSeek (${esc(ds.model || "deepseek-chat")})</b>
-        <small>${ds.ready ? "已就绪 · 国内直连" : "未配置"}</small>
+      <div class="eng-stat ${tReady ? "ok" : "off"}">
+        <span class="kicker">NUTRITION · 营养推理通道</span>
+        <b>AI 营养分析引擎</b>
+        <small>${tReady ? "运行正常 · 已就绪" : "服务未就绪"}</small>
       </div>
     </div>
 
     <div class="probe-row" style="margin-top:16px">
-      <button class="btn sm ghost" data-probe="ark">测试豆包视觉连通性</button>
-      <button class="btn sm ghost" data-probe="deepseek">测试 DeepSeek 连通性</button>
+      <button class="btn sm ghost" data-probe="ark">检测视觉识图通道</button>
+      <button class="btn sm ghost" data-probe="deepseek">检测营养分析通道</button>
       <span id="probeMsg" class="muted" style="align-self:center"></span>
     </div>
 
@@ -232,10 +228,11 @@ async function openAiEngineModal() {
 
   $$("[data-probe]").forEach((b) => b.onclick = async () => {
     const p = b.dataset.probe;
-    $("#probeMsg").textContent = `正在测试 ${p === "ark" ? "豆包视觉" : "DeepSeek"}…`;
+    const label = p === "ark" ? "视觉识图通道" : "营养分析通道";
+    $("#probeMsg").textContent = `正在检测${label}…`;
     try {
-      const r = await API.probeAi(p);
-      $("#probeMsg").textContent = `✅ ${r.model} 连通成功（${r.reply}）`;
+      await API.probeAi(p);
+      $("#probeMsg").textContent = `✅ ${label}响应正常`;
     } catch (e) {
       $("#probeMsg").textContent = `❌ ${e.message}`;
     }
@@ -368,11 +365,7 @@ function pickImage(useCamera = false) {
 
 async function recognizeFile(file) {
   const url = URL.createObjectURL(file);
-  const vp = state.aiHealth?.active_vision_provider;
-  const subHint = vp === "gemini"
-    ? "Gemini 4 全模态正在识别菜品、克数与 2D 空间位置（约 3—10 秒）"
-    : "豆包视觉正在识别菜品与营养结构（约 25—80 秒），识别后可自由修正";
-  loading(true, "AI 正在识别这一餐…", subHint);
+  loading(true, "AI 正在识别这一餐…", "AI 视觉引擎正在拆解菜品、估算分量与三大营养素，识别后可自由修正");
   const t0 = Date.now();
   try {
     const data = await API.recognize(file, guessMeal());
@@ -380,7 +373,7 @@ async function recognizeFile(file) {
     state.dailyInsight = null;
     loading(false);
     renderResult(data.record, url, data.note);
-    toast(`识别完成（${data.model || "AI"}，用时 ${Math.max(1, Math.round((Date.now() - t0) / 1000))} 秒）`);
+    toast(`识别完成（用时 ${Math.max(1, Math.round((Date.now() - t0) / 1000))} 秒）`);
   } catch (err) {
     loading(false);
     URL.revokeObjectURL(url);
@@ -506,20 +499,20 @@ function renderResult(rec, localUrl, note) {
           <div class="media-seg" id="mediaSeg">
             <button data-t="photo" class="${!illustUrl ? "on" : ""}">原图</button>
             <button data-t="cartoon">速绘滤镜</button>
-            <button data-t="illust" class="${illustUrl ? "on" : ""}">✨ Nano Banana 插画</button>
+            <button data-t="illust" class="${illustUrl ? "on" : ""}">✨ AI 手绘插画</button>
           </div>
         </div>` : `
         <div class="rec-text-badge">
           <div class="rtb-icon">✨</div>
           <b>AI 语义记餐</b>
-          <small>${esc(meta.model || "AI 模型估算")}</small>
+          <small>AI 营养估算</small>
           <button class="btn sm ghost" id="btnGenTextIllust" style="margin-top:8px">✨ 生成餐食插画</button>
         </div>`}
 
         <div style="flex:1;min-width:0">
           <div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
             <div>
-              <span class="kicker">DISH SNAPSHOT · ${esc(meta.model || "AI VISION")}</span>
+              <span class="kicker">DISH SNAPSHOT · AI 视觉识别</span>
               <h3 style="margin:3px 0 0;font-size:19px">${esc(meta.dish_title || items.map((x) => x.name).slice(0, 3).join(" · ") || "AI 识别餐食")}</h3>
             </div>
             <div class="score-pill" title="AI 营养均衡度评估">
@@ -623,11 +616,11 @@ function renderResult(rec, localUrl, note) {
   if (photoUrl) setupMediaSwitcher(photoUrl, currentRec.id, (newPath) => { illustUrl = "/" + newPath; });
   if ($("#btnGenTextIllust")) {
     $("#btnGenTextIllust").onclick = async () => {
-      loading(true, "Nano Banana 正在手绘餐食插画…", "正在生成植物学食物图鉴风格水彩插画");
+      loading(true, "AI 正在手绘餐食插画…", "正在生成清新食物图鉴风格水彩插画");
       try {
         const r = await API.illustrateRecord(currentRec.id);
         loading(false);
-        toast("Nano Banana 插画已生成！");
+        toast("AI 餐食插画已生成！");
         renderResult(r.record, "/" + r.illustration_path, note);
       } catch (e) {
         loading(false);
@@ -749,7 +742,7 @@ async function generateAndShowComment(recordId, onAfterClose) {
 function showComment(c, onAfterClose) {
   const { close } = openSheet(`
     <div class="sheet-head">
-      <div><span class="kicker">AI MEAL EVALUATION · ${esc(c.model || "AI")}</span><h3>单餐 AI 营养点评</h3></div>
+      <div><span class="kicker">AI MEAL EVALUATION · AI 营养点评</span><h3>单餐 AI 营养点评</h3></div>
       <button class="sheet-x" id="cmtX">×</button>
     </div>
     <div class="cmt-body">${esc(c.comment)}\n\n${esc(c.suggestion || "")}</div>
@@ -1164,128 +1157,124 @@ async function viewHomeV6() {
     : `回看记录 · ${curISO}`;
 
   const cachedInsight = state.insightDate === curISO ? state.dailyInsight : null;
+  const initW = recs.length ? Number(recs[0].weight) : lastW;
+  const needLoss = targetW ? Math.max(0, lastW - targetW) : 0;
+  const bananas = (burn / 90).toFixed(1);
+  const habitsMap = (h.habits && h.habits[curISO]) || {};
+  const habitDefs = [
+    { k: "sleep", n: "早睡" },
+    { k: "sugar", n: "控糖" },
+    { k: "veg", n: "蔬果" },
+    { k: "walk", n: "散步" },
+  ];
+  const habitsDone = habitDefs.filter((x) => habitsMap[x.k]).length;
 
   $("#view").innerHTML = `
     <section class="home-v6">
-      <div class="home-top">
-        <div>
-          <div class="home-date">
-            <span>${esc(dateText)}</span><i>·</i><span class="streak">连续打卡 ${streak} 天</span>
-            ${!isToday ? `<button class="back-today-btn" id="btnBackToday">回到今日 ↺</button>` : ""}
-          </div>
-          <h1>${greet}，${esc(nick)}<br/><em>今天也要好好吃饭。</em></h1>
-          <p>先拍一张，AI 帮你把这一餐拆成精准热量、营养素与空间标签；记录之后，再让营养师帮你看整体。</p>
+      <!-- 1:1 顶部搜索食物胶囊栏 + 连续打卡（参考图 1 & 4） -->
+      <div class="ref-top-search">
+        <div class="ref-search-pill">
+          <span style="color:var(--muted);font-size:15px">🔍</span>
+          <input id="topQuickSearch" placeholder="搜索食物营养和热量（如 鸡胸肉 / 拿铁）" />
+          <button id="topQuickScan" title="拍照识别餐食"><svg><use href="#ic-scan"/></svg></button>
         </div>
-        ${buildSevenDayStrip(curISO)}
+        <div class="ref-streak-pill" title="已连续打卡">🔥 <b>${streak}</b> 天</div>
       </div>
 
-      <div class="home-hero">
-        <div class="scan-card">
-          <div class="scan-photo">
-            <img src="${esc(heroImg)}" alt="餐食识别舞台" />
-            <div class="scan-pill"><span class="dot"></span>${latestPhotoMeal ? "AI VISION · 今日实拍识别" : "AI VISION · 示例识别"}</div>
-            <div class="scan-frame"><i></i><i></i><i></i><i></i></div>
-            <div class="scan-line"></div>
-            ${heroTags}
-          </div>
-          <div class="scan-copy">
-            <div class="scan-mode-row">
-              <button class="scan-mode-pill active" id="modeMeal">📸 拍餐食</button>
-              <button class="scan-mode-pill" id="modeLabel">🏷️ 扫配料表</button>
-              <button class="scan-mode-pill" id="modeBarcode">📊 扫条形码</button>
-              <button class="scan-mode-pill" id="modeFridge">🍳 冰箱配餐</button>
-            </div>
-            <span class="kicker">CORE FEATURE · 01</span>
-            <h2>拍一张，<br/>把这一餐<em>看明白</em>。</h2>
-            <p>支持拍餐食算热量与 2D 空间 AR 标签，也可扫描包装食品配料表红绿灯评级，或按今日热量余额生成快手菜。</p>
-            <div class="scan-actions">
-              <button class="btn primary" id="btnCam">拍照识别 <span>→</span></button>
-              <button class="btn ghost" id="btnPick">从相册选</button>
-            </div>
-            <button class="text-log-trigger" id="btnTextLog">✨ 没拍照片？AI 一句话记餐 →</button>
-            <div class="scan-foot">
-              <span>视觉：${esc(providerShortName(state.aiHealth?.active_vision_provider, "AI"))}</span>
-              <span>·</span>
-              <a id="lnkSwitchModel" style="text-decoration:underline">AI 引擎设置</a>
-            </div>
-          </div>
+      <!-- 1:1 吉祥物「食物扭蛋机」横幅（参考图 1 & 3） -->
+      <div class="gacha-banner" id="btnGachaBanner">
+        <svg class="gacha-mascot" viewBox="0 0 200 200" aria-hidden="true"><use href="#ic-mascot"/></svg>
+        <div class="gb-txt">
+          <b>今天不知道吃什么？</b>
+          <small>${greet}，${esc(nick)}！来「食物扭蛋机」按剩余 ${remain} kcal 抽取你的今日菜单吧~</small>
         </div>
-
-        <div class="cal-card">
-          <div class="cal-head"><div><span class="kicker">${isToday ? "TODAY BALANCE" : curISO}</span><h3>热量预算环</h3></div><a data-go="report">详情 →</a></div>
-          <div class="cal-ring" style="--p:${pct}">
-            <div class="cal-inner">
-              <b>${over > 0 ? "+" + over : remain}</b>
-              <span>${over > 0 ? "已超出预算 kcal" : "还可摄入 kcal"}</span>
-            </div>
-          </div>
-          <div class="cal-meta">
-            <span>摄入 <b>${round(total.calories)}</b></span>
-            <span>运动 <b>-${burn}</b></span>
-            <span>目标 <b>${target}</b></span>
-          </div>
-          <div class="macro-bar">
-            <span style="width:${share.carbs || 0}%;background:#9ecfae"></span>
-            <span style="width:${share.protein || 0}%;background:#83b4d8"></span>
-            <span style="width:${share.fat || 0}%;background:#e9b26b"></span>
-          </div>
-          <div class="legend"><span>碳水 ${share.carbs || 0}%</span><span>蛋白 ${share.protein || 0}%</span><span>脂肪 ${share.fat || 0}%</span></div>
-          <div class="cal-mini">
-            <div><b>${round(total.carbs, 0)}<small>/${macroTargets.carbs}g</small></b><span>碳水</span></div>
-            <div><b>${round(total.protein, 0)}<small>/${macroTargets.protein}g</small></b><span>蛋白质</span></div>
-            <div><b>${round(total.fat, 0)}<small>/${macroTargets.fat}g</small></b><span>脂肪</span></div>
-          </div>
-        </div>
+        <span class="gb-go">去抽取 →</span>
       </div>
 
-      <div class="dash-grid">
-        <div class="dash-card weight-card">
-          <div class="dash-head"><span class="kicker">WEIGHT</span><button class="mini-link" id="btnWeight">记录</button></div>
-          <div class="weight-main"><b>${round(lastW, 1)}</b><span>kg</span><small>${targetW ? "目标 " + round(targetW, 1) : "设目标"}</small></div>
-          ${sparkline(recs)}
-          <div class="dash-foot">${recs.length > 1 ? `近 ${recs.length} 次 ${deltaW >= 0 ? "+" : ""}${round(deltaW, 1)} kg · 云端同步` : "记录第一笔，开启跨端趋势"}</div>
-        </div>
-        <div class="dash-card water-card">
-          <div class="dash-head"><span class="kicker">WATER</span><button class="mini-link" id="btnWaterAdd">+250ml</button></div>
-          <div class="water-main"><b>${waterMl}</b><span>/ 2000 ml</span></div>
-          <div class="cups">${[1, 2, 3, 4, 5, 6, 7, 8].map((i) => `<button data-cup="${i}" class="${waterMl >= i * 250 ? "on" : ""}" aria-label="${i * 250}ml"></button>`).join("")}</div>
-          <div class="dash-foot">点击水杯增减饮水 · 跨端同步</div>
-        </div>
-        <div class="dash-card burn-card">
-          <div class="dash-head"><span class="kicker">MOVE</span><button class="mini-link" id="btnExercise">记录</button></div>
-          <div class="burn-main"><b>${burn}</b><span>kcal 消耗</span></div>
-          <div class="burn-list">${exercises.length ? exercises.slice(-3).map((x) => `<span>${esc(x.name)} ${x.minutes}m · ${x.kcal}kcal</span>`).join("") : `<span>当日暂无运动记录</span>`}</div>
-          <div class="dash-foot">8 类常见运动 MET 联动热量环</div>
-        </div>
-        <div class="dash-card fast-card">
-          <div class="dash-head"><span class="kicker">FASTING</span><button class="mini-link" id="btnFast">设置</button></div>
-          <div class="fast-main">
-            ${fastRing(fast)}
-            <div class="fast-info"><b id="fastLiveTitle">${esc(fast.title)}</b><span>${esc(fast.sub)}</span></div>
-          </div>
-          <div class="dash-foot" id="fastLiveFoot">${esc(fast.foot)}</div>
-        </div>
-      </div>
+      <!-- 1:1 圆形 7 日日历条（参考图 2 左） -->
+      ${buildCircleWeekStrip(curISO)}
 
-      <div class="tool-strip">
-        <a data-go="food"><span>🥗</span><b>食物图鉴</b><small>65 种热量速查</small></a>
-        <a data-go="plan"><span>📋</span><b>AI 定制食谱</b><small>按档案动态生成</small></a>
-        <a data-go="collect"><span>⭐</span><b>我的收藏</b><small>常吃与饮食方案</small></a>
-      </div>
+      <!-- 主内容两栏：手机端 1:1 单列垂直流，电脑端双栏 Bento -->
+      <div class="ref-home-grid">
+        <div class="ref-col-left">
+          <!-- 1:1「饮食 & 运动」热量公式卡（参考图 1 左） -->
+          <div class="formula-card">
+            <div class="formula-head">
+              <h3>饮食 &amp; 运动 <span style="color:var(--muted);font-weight:400;font-size:14px">›</span></h3>
+              <button class="formula-analysis-tag" data-go="report">📋 今日饮食分析</button>
+            </div>
+            <div class="formula-eq">
+              <div class="eq-item main">
+                <small>${over > 0 ? "已超出(千卡)" : "还可吃(千卡)"}</small>
+                <b>${over > 0 ? "+" + over : remain}</b>
+              </div>
+              <div class="eq-op">=</div>
+              <div class="eq-item"><small>预算</small><b>${target}</b></div>
+              <div class="eq-op">-</div>
+              <div class="eq-item"><small>饮食</small><b>${round(total.calories)}</b></div>
+              <div class="eq-op">+</div>
+              <div class="eq-item"><small>运动</small><b>${burn}</b></div>
+            </div>
 
-      <div class="home-body">
-        <div class="home-main">
-          <div class="sec-head">
-            <div class="sec-index">02</div>
-            <div class="sec-title"><h3>${isToday ? "今日记录" : curISO + " 记录"}</h3><span>MEAL TIMELINE</span></div>
-            <div class="sec-line"></div>
-            <div class="sec-note">${rows.length} 餐 · 摄入 ${round(total.calories)} / 预算 ${budget} kcal</div>
+            <!-- 5 枚彩色快捷记录图标 -->
+            <div class="quick-meal-row">
+              <button class="qm-btn" data-qmeal="早"><i>🥐</i><span>+ 早餐</span></button>
+              <button class="qm-btn" data-qmeal="午"><i>🍱</i><span>+ 午餐</span></button>
+              <button class="qm-btn" data-qmeal="晚"><i>🍲</i><span>+ 晚餐</span></button>
+              <button class="qm-btn" data-qmeal="加餐"><i>🍏</i><span>+ 加餐</span></button>
+              <button class="qm-btn" id="qmMove"><i>🏋️</i><span>+ 运动</span></button>
+            </div>
+
+            <!-- 1:1 虚线圆角「拍照记饮食」主按钮 -->
+            <button class="dashed-scan-btn" id="btnCam">
+              <span>📷</span><span>拍照记饮食</span>
+            </button>
+            <div class="sub-scan-pills">
+              <button id="btnPick">🖼️ 相册选图</button>
+              <button id="modeLabel">🏷️ 扫配料表</button>
+              <button id="modeBarcode">📊 扫条形码</button>
+              <button id="btnTextLog">🎙️ 语音/文字记餐</button>
+              <button id="modeFridge">🧊 冰箱配餐</button>
+            </div>
           </div>
-          <div class="card today-card v6">
+
+          <!-- 1:1 热量环 + 三大营养素进度双列卡（参考图 2 左） -->
+          <div class="macro-duo-card">
+            <div style="display:flex;align-items:center;gap:14px">
+              <div class="cal-ring" style="--p:${pct};width:116px;height:116px;margin:0">
+                <div class="cal-inner" style="inset:10px">
+                  <b style="font-size:24px">${over > 0 ? "+" + over : remain}</b>
+                  <span style="font-size:10px">${over > 0 ? "超出 kcal" : "还可吃 kcal"}</span>
+                </div>
+              </div>
+              <div style="font-size:12px;color:var(--ink-2);line-height:1.9">
+                <div>食物摄入 <b style="color:var(--ink);font-family:var(--display)">${round(total.calories)}</b> 千卡</div>
+                <div>运动燃烧 <b style="color:var(--pine);font-family:var(--display)">${burn}</b> 千卡</div>
+                <div style="color:var(--muted);font-size:11px">建议预算 ${target} 千卡</div>
+              </div>
+            </div>
+            <div class="macro-bars-col">
+              <div class="mb-row">
+                <div class="mb-top"><span>碳水化合物</span><b>${round(total.carbs, 0)} / ${macroTargets.carbs}g</b></div>
+                <div class="mb-track"><div class="mb-fill" style="width:${Math.min(100, Math.round(total.carbs / Math.max(1, macroTargets.carbs) * 100))}%;background:#5ec78c"></div></div>
+              </div>
+              <div class="mb-row">
+                <div class="mb-top"><span>优质蛋白质</span><b>${round(total.protein, 0)} / ${macroTargets.protein}g</b></div>
+                <div class="mb-track"><div class="mb-fill" style="width:${Math.min(100, Math.round(total.protein / Math.max(1, macroTargets.protein) * 100))}%;background:#5ca4e6"></div></div>
+              </div>
+              <div class="mb-row">
+                <div class="mb-top"><span>健康脂肪</span><b>${round(total.fat, 0)} / ${macroTargets.fat}g</b></div>
+                <div class="mb-track"><div class="mb-fill" style="width:${Math.min(100, Math.round(total.fat / Math.max(1, macroTargets.fat) * 100))}%;background:#f2b450"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 今日记录时间线 -->
+          <div class="card today-card v6" style="margin-top:14px">
             <div class="today-head">
-              <h3>吃过的每一餐</h3>
+              <h3>${isToday ? "今日饮食记录" : curISO + " 饮食记录"} <small style="font-weight:500;color:var(--muted)">(${rows.length} 餐)</small></h3>
               <div style="display:flex;gap:12px">
-                <a class="more" id="lnkQuickText">＋ AI 文字记餐</a>
+                <a class="more" id="lnkQuickText">＋ AI 记餐</a>
                 <a class="more" data-go="history">全部历史 →</a>
               </div>
             </div>
@@ -1306,46 +1295,81 @@ async function viewHomeV6() {
                   <button class="btn sm ghost" data-meal-cmt="${r.id}">${r.comment ? "看点评" : "AI 点评"}</button>
                 </div>`).join("") : `<div class="today-empty">
                   <div class="te-art">🍽️</div>
-                  <div><b>${isToday ? "今天还没有饮食记录" : "该日期没有记录"}</b><span>拍一张餐食照片，或用一句话让 AI 帮你拆解营养</span></div>
+                  <div><b>${isToday ? "今天还没有饮食记录" : "该日期没有记录"}</b><span>点上方「拍照记饮食」或快捷餐次图标开始记录</span></div>
                   <button class="btn sm primary" id="emptyScan">拍照识别</button>
                 </div>`}
             </div>
             ${buildMealRhythmHtml(d, budget)}
           </div>
+        </div>
 
+        <div class="ref-col-right">
+          <!-- 1:1 复古薄荷绿半圆体重秤刻度仪表盘（参考图 3 右） -->
+          <div class="scale-card">
+            <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:4px">
+              <span class="kicker">WEIGHT SCALE · 体重监测</span>
+              <button class="mini-link" id="btnWeight">记录体重 ›</button>
+            </div>
+            ${buildWeightScaleSvg(lastW)}
+            <div class="scale-mid">
+              <div class="scale-stat"><b>${round(initW, 1)}</b><small>初始体重(kg)</small></div>
+              <div class="scale-mascot-wrap">
+                <div style="font-size:11.5px;color:var(--pine);font-weight:700;margin-bottom:2px">
+                  ${targetW ? (needLoss > 0 ? `还需努力 ${round(needLoss, 1)} kg` : "🎉 已达目标体重") : "点击设定目标"}
+                </div>
+                <svg viewBox="0 0 200 200" aria-hidden="true"><use href="#ic-mascot"/></svg>
+              </div>
+              <div class="scale-stat"><b>${targetW ? round(targetW, 1) : "--"}</b><small>目标体重(kg)</small></div>
+            </div>
+            <button class="scale-pill-btn" id="btnCircum">
+              <span>📏 围度记录 · 腰臀比与身材曲线</span>
+              <span style="color:var(--muted)">我的身材数据 ›</span>
+            </button>
+          </div>
+
+          <!-- 1:1 2×2 图示体征卡片（参考图 4 左 & 右） -->
+          <div class="bento-2x2">
+            <div class="bento-tile" id="tileWater">
+              <div class="bt-top"><b>喝水</b><button class="bt-plus" id="btnWaterAdd" title="喝一杯 +250ml">+</button></div>
+              <div class="bt-val">${waterMl}<small>毫升</small></div>
+              <div class="bt-sub">目标 2000ml · 已喝 ${Math.round(waterMl / 250)} 杯</div>
+              <span class="bt-art">💧</span>
+            </div>
+            <div class="bento-tile" id="btnFast">
+              <div class="bt-top"><b>轻断食</b><span class="pill" style="font-size:10px">${esc(h.fasting?.plan || "16:8")}</span></div>
+              <div class="bt-val" style="font-size:18px" id="fastLiveTitle">${esc(fast.title)}</div>
+              <div class="bt-sub" id="fastLiveFoot">${esc(fast.sub || fast.foot)}</div>
+              <span class="bt-art">⏱️</span>
+            </div>
+            <div class="bento-tile" id="btnExercise">
+              <div class="bt-top"><b>运动消耗</b><button class="bt-plus">+</button></div>
+              <div class="bt-val">${burn}<small>千卡</small></div>
+              <div class="bt-sub">活动消耗 ≈ <b>${bananas}</b> 根香蕉</div>
+              <span class="bt-art">🍌</span>
+            </div>
+            <div class="bento-tile" id="btnHabits">
+              <div class="bt-top"><b>健康习惯</b><span class="muted" style="font-size:11px">${habitsDone}/4</span></div>
+              <div class="habit-dots">
+                ${habitDefs.map((x) => `<span class="habit-dot ${habitsMap[x.k] ? "on" : ""}">${habitsMap[x.k] ? "✓" : ""}${x.n}</span>`).join("")}
+              </div>
+              <div class="bt-sub" style="margin-top:6px">点击打卡今日微习惯</div>
+            </div>
+          </div>
+
+          <!-- 冰箱余额大厨快捷卡 -->
           <div class="fridge-banner" id="btnFridgeBanner">
             <div class="fb-l">
               <div class="fb-ic">🧊</div>
               <div>
-                <b>AI 冰箱余额大厨 · 还剩 ${remain} kcal 怎么吃？</b>
-                <small>勾选手头现有食材与厨具，AI 按你今日热量余额实时定制 2–3 道快手健康菜谱</small>
+                <b>AI 冰箱余额大厨 · 还剩 ${remain} kcal</b>
+                <small>勾选手头食材，实时生成贴合预算的快手菜</small>
               </div>
             </div>
-            <span class="btn sm primary">去配餐 →</span>
+            <span class="btn sm primary">配餐 →</span>
           </div>
 
-          <div class="sec-head">
-            <div class="sec-index">03</div>
-            <div class="sec-title"><h3>热量速查</h3><span>CALORIE LOOKUP</span></div>
-            <div class="sec-line"></div>
-            <div class="sec-note" id="fsCount">识别补充库</div>
-          </div>
-          <div class="card fs-card">
-            <div class="fs-head"><h3>单品加餐，点一下快速补录</h3><span class="fs-count" id="fsCount2">65 FOODS</span></div>
-            <div class="fs-input">
-              <input id="foodQ" placeholder="搜食物，如 米饭 / 鸡胸肉 / 拿铁 / 小笼包" />
-              <button class="btn primary" id="btnFoodSearch">搜索</button>
-            </div>
-            <div class="chips" id="foodChips"></div>
-            <div class="food-list" id="foodResults"><div class="fs-empty">输入关键词，或点上方热门食物快速记入今日</div></div>
-            <div class="food-tip">热量按每 100 克可食部计，参考《中国食物成分表》常见值；作为拍照识别的快速补充。</div>
-            <a class="fs-all" data-go="food">打开完整食物图鉴，按分类浏览与收藏 →</a>
-          </div>
-        </div>
-
-        <aside class="home-side">
-          <!-- AI 实时饮食洞察与下一餐推荐（完全由 AI 生成，取代静态文案） -->
-          <div class="card ai-insight-card" id="insightCard">
+          <!-- AI 今日洞察与营养师（辅助） -->
+          <div class="card ai-insight-card" id="insightCard" style="margin-top:14px">
             <div class="row" style="justify-content:space-between;align-items:center">
               <div style="display:flex;align-items:center;gap:9px">
                 <div class="tip-art sm"><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#ic-mascot"/></svg></div>
@@ -1359,54 +1383,76 @@ async function viewHomeV6() {
             <div id="insightBody" style="margin-top:10px">
               ${cachedInsight ? renderInsightHtml(cachedInsight) : `
                 <p class="muted" style="margin:4px 0 10px;line-height:1.7">
-                  不使用固定模板套话——点击生成后，AI 将实时结合你已记录的 ${rows.length} 餐营养缺口、饮水（${waterMl}ml）与运动消耗（${burn}kcal），推算下一餐最适合吃什么。
+                  实时结合你已记录的 ${rows.length} 餐营养缺口、饮水（${waterMl}ml）与运动消耗（${burn}kcal），推算下一餐最适合吃什么。
                 </p>
                 <button class="btn sm primary block" id="btnGenInsightMain">✨ 让 AI 分析今日结构并推荐下一餐</button>
               `}
             </div>
           </div>
 
-          <div class="ai-coach-card">
+          <div class="ai-coach-card" style="margin-top:14px">
             <div class="coach-top">
               <div class="coach-avatar">AI</div>
               <b>AI 营养师 <span class="badge">辅助功能</span></b>
               <a data-go="chat">进入 →</a>
             </div>
-            <p>识别和记录之后，再让营养师帮你把一天的饮食、饮水与作息串起来看。严格只谈生活习惯，不看病不开药。</p>
+            <p>识别和记录之后，再让营养师帮你把一天的饮食、饮水与作息串起来看。只谈生活习惯，不看病不开药。</p>
             <div class="coach-chips">
               <button data-prompt="结合我今天吃过的食物，看看蛋白质和膳食纤维够不够？">今天蛋白质够不够？</button>
               <button data-prompt="今晚想吃得清爽不饿肚子，有什么家常晚餐搭配建议？">晚餐怎么吃更轻盈？</button>
               <button data-prompt="下午总是犯困想喝奶茶吃甜食，生活习惯上怎么调整？">下午犯困想吃甜食？</button>
-              <button data-prompt="帮我把近几天的饮食热量结构做个简短复盘">复盘近期饮食结构</button>
             </div>
             <button class="btn block" id="btnCoach">向 AI 营养师提问（辅助）</button>
           </div>
+        </div>
+      </div>
 
-          <div class="quick">
-            <a data-go="plan"><span class="qi">📋</span><b>AI 定制食谱</b><small>${esc(planActive)}</small></a>
-            <a data-go="food"><span class="qi">🥗</span><b>食物图鉴</b><small>65 种营养构成与收藏</small></a>
-            <a data-go="report"><span class="qi">📊</span><b>饮食报告</b><small>日报 / 七日三大营养素</small></a>
-            <a data-go="collect"><span class="qi">⭐</span><b>我的收藏</b><small>常吃食物 / 饮食方案</small></a>
-          </div>
-        </aside>
+      <!-- 底部保留热量速查（桌面与手机均可直达） -->
+      <div class="card fs-card" style="margin-top:16px">
+        <div class="fs-head"><h3>热量速查 · 单品加餐一键补录</h3><span class="fs-count" id="fsCount2">65 FOODS</span></div>
+        <div class="fs-input">
+          <input id="foodQ" placeholder="搜食物，如 米饭 / 鸡胸肉 / 拿铁 / 小笼包" />
+          <button class="btn primary" id="btnFoodSearch">搜索</button>
+        </div>
+        <div class="chips" id="foodChips"></div>
+        <div class="food-list" id="foodResults"><div class="fs-empty">输入关键词，或点上方热门食物快速记入今日</div></div>
+        <a class="fs-all" data-go="food">打开完整食物图鉴，支持双食物对比 PK 与收藏 →</a>
       </div>
     </section>`;
 
   // 事件绑定
   $("#btnCam").onclick = () => pickImage(true);
   $("#btnPick").onclick = () => pickImage(false);
-  if ($("#modeMeal")) $("#modeMeal").onclick = () => pickImage(false);
+  if ($("#topQuickScan")) $("#topQuickScan").onclick = () => pickImage(false);
+  if ($("#topQuickSearch")) {
+    $("#topQuickSearch").onkeydown = (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        libQ = $("#topQuickSearch").value.trim();
+        go("food");
+      }
+    };
+  }
+  if ($("#btnGachaBanner")) $("#btnGachaBanner").onclick = () => openGachaSheet(remain);
   if ($("#modeLabel")) $("#modeLabel").onclick = () => pickLabelImage();
   if ($("#modeBarcode")) $("#modeBarcode").onclick = () => openBarcodeSheet();
   if ($("#modeFridge")) $("#modeFridge").onclick = () => openFridgeCookSheet(remain);
   if ($("#btnFridgeBanner")) $("#btnFridgeBanner").onclick = () => openFridgeCookSheet(remain);
   $("#btnTextLog").onclick = openTextRecognizeSheet;
   $("#lnkQuickText").onclick = openTextRecognizeSheet;
-  $("#lnkSwitchModel").onclick = openAiEngineModal;
   if ($("#emptyScan")) $("#emptyScan").onclick = () => pickImage(false);
-  if ($("#btnBackToday")) $("#btnBackToday").onclick = () => { state.selectedDate = null; refreshHome(); };
+  if ($("#btnCircum")) $("#btnCircum").onclick = openCircumferenceSheet;
+  if ($("#btnHabits")) $("#btnHabits").onclick = () => openHabitsSheet(curISO);
+  if ($("#qmMove")) $("#qmMove").onclick = openExerciseSheet;
+  $$("[data-qmeal]").forEach((b) => b.onclick = () => {
+    openTextRecognizeSheet();
+    setTimeout(() => {
+      const targetBtn = $(`#trMeal button[data-m="${b.dataset.qmeal}"]`);
+      if (targetBtn) targetBtn.click();
+    }, 30);
+  });
 
-  $$("#weekStrip button").forEach((b) => b.onclick = () => {
+  $$("#circleWeekStrip button").forEach((b) => b.onclick = () => {
     const picked = b.dataset.d;
     state.selectedDate = picked === todayISO() ? null : picked;
     refreshHome();
@@ -1415,19 +1461,20 @@ async function viewHomeV6() {
   $("#btnWeight").onclick = openWeightSheet;
   $("#btnFast").onclick = openFastingSheet;
   $("#btnExercise").onclick = openExerciseSheet;
-  $("#btnWaterAdd").onclick = () => {
+  $("#btnWaterAdd").onclick = (e) => {
+    e.stopPropagation();
     const hh = loadHealth();
     hh.water[curISO] = Math.min(4000, Number(hh.water[curISO] || 0) + 250);
     saveHealth(hh, true);
     refreshHome();
   };
-  $$("#view .cups button").forEach((b) => b.onclick = () => {
+  if ($("#tileWater")) $("#tileWater").onclick = () => {
     const hh = loadHealth();
-    const ml = Number(b.dataset.cup) * 250;
-    hh.water[curISO] = Number(hh.water[curISO] || 0) === ml ? 0 : ml;
+    hh.water[curISO] = Math.min(4000, Number(hh.water[curISO] || 0) + 250);
     saveHealth(hh, true);
+    toast("饮水 +250ml 💧");
     refreshHome();
-  });
+  };
 
   $$("[data-meal-cmt]").forEach((b) => b.onclick = () => {
     const rid = Number(b.dataset.mealCmt);
@@ -1489,7 +1536,7 @@ function renderInsightHtml(ins) {
       </div>
     </div>` : ""}
     ${ins.hydration_move_tip ? `<div class="ins-foot-tip">💧 ${esc(ins.hydration_move_tip)}</div>` : ""}
-    <div class="ins-disc">${esc(ins.disclaimer || "")}（${esc(ins.model || "AI")}）</div>
+    <div class="ins-disc">${esc(ins.disclaimer || "")}</div>
   `;
 }
 
@@ -1687,7 +1734,7 @@ function renderMealPlanView(plan) {
         <div>
           <span class="kicker">PERSONALIZED AI MEAL PLAN · 纯 AI 动态定制</span>
           <h2>告别千篇一律的模板，<br/><em>让 AI 按你的身体档案配餐</em>。</h2>
-          <p>结合你的身高（${u.height ? round(u.height) + "cm" : "未填"}）、体重（${u.weight ? round(u.weight, 1) + "kg" : "未填"}）、目标（${esc(goal)}）与近 7 日真实饮食记录，由 <b>DeepSeek</b> 实时生成专属 7 天中式可执行食谱。</p>
+          <p>结合你的身高（${u.height ? round(u.height) + "cm" : "未填"}）、体重（${u.weight ? round(u.weight, 1) + "kg" : "未填"}）、目标（${esc(goal)}）与近 7 日真实饮食记录，由 <b>AI 营养引擎</b> 实时生成专属 7 天中式可执行食谱。</p>
         </div>
         <div class="plan-hero-badge"><b>AI</b><span>7 DAYS</span></div>
       </div>
@@ -1728,7 +1775,7 @@ function renderMealPlanView(plan) {
   $("#view").innerHTML = `
     <div class="plan-hero">
       <div>
-        <span class="kicker">AI GENERATED · ${esc(plan.model || "AI")} · ${esc(plan.created_at)}</span>
+        <span class="kicker">AI GENERATED · 专属定制 · ${esc(plan.created_at)}</span>
         <h2>${esc(plan.title)}<br/><em>目标约 ${plan.target_kcal} kcal / 天</em></h2>
         <p>${esc(plan.summary || "")}</p>
       </div>
@@ -2038,6 +2085,7 @@ async function renderDaily() {
     });
 
     box.innerHTML = `
+      ${buildBmiStatusCard(state.profile || API.user, d)}
       <div class="sec-head" style="margin-top:16px">
         <div class="sec-index">01</div>
         <div class="sec-title"><h3>当日营养结构</h3><span>DAILY NUTRITION</span></div>
@@ -2097,6 +2145,13 @@ async function renderDaily() {
       state.selectedDate = $("#repDatePick").value === todayISO() ? null : $("#repDatePick").value;
       renderDaily();
     };
+    if ($("#btnToggleRisk")) {
+      $("#btnToggleRisk").onclick = () => {
+        const el = $("#riskDetailBox");
+        if (el) el.classList.toggle("hidden");
+      };
+    }
+    if ($("#btnReEval")) $("#btnReEval").onclick = openMetabolismCalcSheet;
     $$("#repBody [data-dcmt]").forEach((b) => b.onclick = () => {
       const rid = Number(b.dataset.dcmt);
       const r = rows.find((x) => x.id === rid);
@@ -2259,7 +2314,7 @@ async function renderWeekly() {
       try {
         const s = await API.weeklySummary();
         lastSummary = s.summary;
-        $("#wkBody").textContent = `${s.summary}\n（生成模型：${s.model || "AI"}）`;
+        $("#wkBody").textContent = `${s.summary}`;
         $("#btnFavWk").classList.remove("hidden");
         loading(false);
       } catch (e) { loading(false); toast(e.message); }
@@ -2688,15 +2743,15 @@ async function viewSettings() {
         <h3>AI 引擎、后台与系统支持</h3>
         <div class="list" style="margin-top:6px">
           <a id="lnkMetab"><span><b>🔬 科学代谢计算实验室</b>（BMR / TDEE / 宏量 DRI 测算）</span><span class="muted">立即测算 →</span></a>
-          <a id="lnkEngine"><span><b>✨ AI 双引擎状态</b>（豆包视觉 + DeepSeek 直连检测）</span><span class="muted">查看与自检 →</span></a>
+          <a id="lnkEngine"><span><b>✨ AI 智能服务状态</b>（视觉识图与营养推理通道检测）</span><span class="muted">查看与自检 →</span></a>
           <a id="lnkAdmin" href="/admin/" target="_blank"><span><b>🛠️ 管理后台</b>（/admin 数据看板与六大模块）</span><span class="muted">${u.role === "admin" ? "直接进入" : "打开后台登录页"} ↗</span></a>
-          <a id="lnkLog"><span>更新记录（仓库与后台双写）</span><span class="muted">查看 v0.9.0 →</span></a>
+          <a id="lnkLog"><span>更新记录（仓库与后台双写）</span><span class="muted">查看 v1.0.0 →</span></a>
           <a id="lnkFeed"><span>意见反馈</span><span class="muted">提交问题或建议 →</span></a>
           <a id="lnkDisc"><span>业务边界与免责声明</span><span class="muted">查看 →</span></a>
           <a id="lnkOut"><span style="color:#b33;font-weight:600">退出当前账号</span><span></span></a>
         </div>
         <div class="muted" style="margin-top:14px;line-height:1.75">
-          当前版本：<b>v0.9.0</b>（多主题工作室 · 语音/配料表/条形码全模态识食 · AI 冰箱大厨 · BMR/TDEE 代谢计算 · 买菜清单 · 永久静态预览）<br/>
+          当前版本：<b>v1.0.0</b>（清新青柠 1:1 移动端视觉 · 饮食公式卡 · 体重秤表盘 · 食物扭蛋机 · BMI 风险预测 · 多主题工作室）<br/>
           食物识别、营养估算、食谱规划与咨询建议均由 AI 实时驱动，标注“AI 估算，仅供参考”；<br/>
           严格遵守非医疗边界：不提供疾病诊断、药品名称与剂量建议。
         </div>
@@ -2820,7 +2875,7 @@ function setupMediaSwitcher(url, recordId, onIllustReady) {
         setMode("illust");
         return;
       }
-      loading(true, "Nano Banana 正在手绘这一餐…", "调用 Google Gemini Nano Banana 生成植物学图鉴水彩插画");
+      loading(true, "AI 正在手绘这一餐…", "正在生成清新食物图鉴水彩插画");
       try {
         const res = await API.illustrateRecord(recordId);
         loading(false);
@@ -2830,13 +2885,10 @@ function setupMediaSwitcher(url, recordId, onIllustReady) {
         }
         if (onIllustReady) onIllustReady(res.illustration_path);
         setMode("illust");
-        toast(`已由 ${res.model} 生成手绘餐食插画`);
+        toast("已生成手绘餐食插画");
       } catch (e) {
         loading(false);
         toast(e.message);
-        if (String(e.message).includes("GEMINI_API_KEY")) {
-          openAiEngineModal();
-        }
       }
     }
   });
@@ -2848,20 +2900,21 @@ function setupMediaSwitcher(url, recordId, onIllustReady) {
    ========================================================================== */
 
 const THEMES = [
-  { id: "botanical", name: "松柏图鉴", desc: "经典奶油纸感 · 松柏绿", swatches: ["#f7f2e6", "#17483a", "#f6dc9b"] },
+  { id: "fresh", name: "清新青柠", desc: "参考图 1:1 · 青柠浅绿 + 纯白圆角", swatches: ["#dff6b8", "#1ea861", "#ffffff"] },
+  { id: "botanical", name: "松柏图鉴", desc: "奶油纸感 · 经典松柏绿", swatches: ["#f7f2e6", "#17483a", "#f6dc9b"] },
   { id: "night", name: "暗夜松林", desc: "深墨绿护眼深色 · 琥珀金", swatches: ["#0f1714", "#6ed4a4", "#e6be6c"] },
   { id: "citrus", name: "日落柑橘", desc: "暖杏杂志风 · 陶土橘", swatches: ["#fdf4ea", "#b94e2c", "#f7cf7d"] },
   { id: "mist", name: "晨雾极简", desc: "北欧冷调 · 岩板蓝", swatches: ["#f2f5f8", "#1e4d6b", "#2c8a72"] },
 ];
 
 function getSavedTheme() {
-  const t = localStorage.getItem("ha_theme") || "botanical";
-  return THEMES.some((x) => x.id === t) ? t : "botanical";
+  const t = localStorage.getItem("ha_theme") || "fresh";
+  return THEMES.some((x) => x.id === t) ? t : "fresh";
 }
 
 function applyTheme(themeId) {
   const t = THEMES.find((x) => x.id === themeId) || THEMES[0];
-  if (t.id === "botanical") document.documentElement.removeAttribute("data-theme");
+  if (t.id === "fresh") document.documentElement.removeAttribute("data-theme");
   else document.documentElement.setAttribute("data-theme", t.id);
   localStorage.setItem("ha_theme", t.id);
   const lbl = $("#themeLabel");
@@ -2942,7 +2995,7 @@ function openLabelResultSheet(res) {
 
   const { close } = openSheet(`
     <div class="sheet-head">
-      <div><span class="kicker">AI LABEL SCANNER · ${esc(res.model || "VISION")}</span><h3>🏷️ ${esc(res.product_name || "包装食品解读")}</h3></div>
+      <div><span class="kicker">AI LABEL SCANNER · 智能营养解读</span><h3>🏷️ ${esc(res.product_name || "包装食品解读")}</h3></div>
       <button class="sheet-x" id="lblX">×</button>
     </div>
     <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-top:8px">
@@ -3072,7 +3125,7 @@ function openFridgeCookSheet(remainKcal) {
               </div>
             </div>`).join("")}
         </div>
-        <p class="hint" style="text-align:left">${esc(res.disclaimer || "")}（模型：${esc(res.model || "AI")}）</p>`;
+        <p class="hint" style="text-align:left">${esc(res.disclaimer || "")}</p>`;
 
       $$("[data-fc-log]", out).forEach((b) => b.onclick = async () => {
         const r = res.recipes[Number(b.dataset.fcLog)];
@@ -3621,6 +3674,289 @@ function openGroceryListSheet(plan) {
       await navigator.clipboard.writeText(`【${plan.title || "AI 7天食谱"} · 买菜清单】\n\n` + txt);
       toast("买菜清单已复制到剪贴板！");
     } catch (e) { toast("复制失败，请手动勾选查看"); }
+  };
+}
+
+/* ==========================================================================
+   v1.0.0 参考图 1:1 组件库：圆形周日历 / 复古薄荷绿体重秤表盘 / BMI 现状与风险预测 /
+   食物扭蛋机 / 围度记录 / 每日健康习惯打卡
+   ========================================================================== */
+
+function buildCircleWeekStrip(curISO) {
+  const days = [];
+  const wk = ["日", "一", "二", "三", "四", "五", "六"];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const iso = isoOf(d);
+    days.push({ iso, wd: wk[d.getDay()], day: d.getDate(), active: iso === curISO });
+  }
+  return `<div class="circle-week-strip" id="circleWeekStrip">
+    ${days.map((x) => `
+      <button type="button" class="cw-day ${x.active ? "active" : ""}" data-d="${x.iso}">
+        <small>${x.wd}</small>
+        <span>${x.day}</span>
+      </button>`).join("")}
+  </div>`;
+}
+
+function buildWeightScaleSvg(weight) {
+  const ticks = Array.from({ length: 25 }, (_, i) => {
+    const ang = -150 + i * (120 / 24);
+    const rad = ang * Math.PI / 180;
+    const cx = 130, cy = 118, r1 = i % 4 === 0 ? 74 : 80, r2 = 88;
+    const x1 = cx + r1 * Math.cos(rad), y1 = cy + r1 * Math.sin(rad);
+    const x2 = cx + r2 * Math.cos(rad), y2 = cy + r2 * Math.sin(rad);
+    return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#165a44" stroke-width="${i % 4 === 0 ? 2 : 1.1}" opacity="${i % 4 === 0 ? .65 : .35}"/>`;
+  }).join("");
+  return `<svg class="scale-gauge-svg" viewBox="0 0 260 112" aria-label="体重秤表盘">
+    <path d="M 38 78 A 96 96 0 0 1 222 78 L 204 104 A 70 70 0 0 0 56 104 Z" fill="#70bfa8" stroke="#1d362d" stroke-width="2" stroke-linejoin="round"/>
+    ${ticks}
+    <polygon points="130,24 125,35 135,35" fill="#1d362d"/>
+    <text x="130" y="76" text-anchor="middle" font-family="Bahnschrift,sans-serif" font-size="25" font-weight="800" fill="#ffffff">${round(weight, 1)} <tspan font-size="12" font-weight="600">公斤</tspan></text>
+  </svg>`;
+}
+
+function buildBmiStatusCard(u, d) {
+  const h = Number(u?.height || 170);
+  const w = Number(u?.weight || 65);
+  const bmi = Number((w / Math.pow(h / 100, 2)).toFixed(1));
+  const bmiLabel = bmi < 18.5 ? "偏瘦" : bmi < 24 ? "标准" : bmi < 28 ? "偏胖" : "超重";
+  const pct = Math.max(0.05, Math.min(0.95, (bmi - 15) / (32 - 15)));
+  const ang = Math.PI + pct * Math.PI;
+  const px = 130 + 84 * Math.cos(ang);
+  const py = 112 + 84 * Math.sin(ang);
+
+  const totalKcal = Number(d?.total?.calories || 0);
+  const targetKcal = Number(d?.target_kcal || 1800);
+  const share = d?.macro_share || { carbs: 0, protein: 0, fat: 0 };
+  const waterMl = Number(d?.water_ml || 0);
+
+  const highRisks = [];
+  const midRisks = [];
+  const lowRisks = [];
+  if (bmi >= 24) highRisks.push(`当前 BMI ${bmi}（${bmiLabel}），建议保持温和热量缺口`);
+  else lowRisks.push(`当前 BMI ${bmi} 处于理想区间`);
+  if (totalKcal > targetKcal * 1.1) highRisks.push(`当日摄入 ${round(totalKcal)} kcal 超出推荐预算`);
+  else lowRisks.push("当日热量摄入控制在安全区间内");
+  if (share.fat > 35) midRisks.push(`脂肪供能比 ${share.fat}% 偏高，建议减少油炸与重油酱料`);
+  else lowRisks.push("脂肪供能比例表现平稳");
+  if (totalKcal > 0 && share.protein < 18) midRisks.push(`蛋白质占比 ${share.protein}% 偏低，易产生饥饿感`);
+  else lowRisks.push("蛋白质摄入结构良好");
+  if (waterMl < 1200) midRisks.push(`今日饮水 ${waterMl} ml 偏少，建议分次补足至 1800ml+`);
+  else lowRisks.push("每日饮水节律达标");
+  lowRisks.push("已开启 AI 营养记录与习惯追踪", "三餐可视化分析已启用");
+
+  const goal = u?.goal || "减脂";
+  const stepDelta = goal === "减脂" ? -0.9 : goal === "增肌" ? 0.5 : 0;
+  const steps = [
+    { lbl: "当前", w: w, now: true },
+    { lbl: "2周后", w: Math.max(42, w + stepDelta) },
+    { lbl: "4周后", w: Math.max(42, w + stepDelta * 2) },
+    { lbl: "6周后", w: Math.max(42, w + stepDelta * 3) },
+    { lbl: "8周后", w: Math.max(42, w + stepDelta * 4) },
+  ];
+  const minW = Math.min(...steps.map((s) => s.w)) - 3;
+  const spanW = Math.max(4, Math.max(...steps.map((s) => s.w)) - minW);
+
+  return `<div class="report-status-card">
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <div>
+        <span class="kicker" style="color:#1b6e42">HEALTH ANALYSIS · 报告分析</span>
+        <h3 style="margin:2px 0 0;font-size:18px;color:#163826">现状分析与身材预测</h3>
+      </div>
+      <button class="btn sm" id="btnReEval" style="background:#fff;color:#196b42;box-shadow:var(--shadow-soft)">重新测算</button>
+    </div>
+    <div class="rs-inner">
+      <svg class="bmi-arc-svg" viewBox="0 0 260 132">
+        <defs>
+          <linearGradient id="bmiGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#87d8f5"/>
+            <stop offset="38%" stop-color="#8de35e"/>
+            <stop offset="72%" stop-color="#f7ca4f"/>
+            <stop offset="100%" stop-color="#f26b5e"/>
+          </linearGradient>
+        </defs>
+        <path d="M 46 112 A 84 84 0 0 1 214 112" fill="none" stroke="url(#bmiGrad)" stroke-width="14" stroke-linecap="round"/>
+        <text x="64" y="64" font-size="10" fill="var(--muted)">18.5</text>
+        <text x="130" y="20" text-anchor="middle" font-size="10" fill="var(--muted)">24</text>
+        <text x="196" y="64" text-anchor="end" font-size="10" fill="var(--muted)">28</text>
+        <circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="8" fill="#ffffff" stroke="#1ea861" stroke-width="3.5"/>
+        <text x="130" y="96" text-anchor="middle" font-family="Bahnschrift,sans-serif" font-size="30" font-weight="800" fill="var(--ink)">${bmi}</text>
+        <text x="130" y="116" text-anchor="middle" font-size="12" fill="var(--muted)">BMI ${bmiLabel}</text>
+      </svg>
+
+      <div style="margin-top:8px">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <b style="font-size:14px;color:var(--ink)">易胖与饮食风险评估</b>
+          <button class="mini-link" id="btnToggleRisk">展开风险标签 ⌄</button>
+        </div>
+        <div class="risk-bars">
+          <div class="rb-row"><span>高风险</span><div class="rb-track"><div class="rb-fill rb-high" style="width:${Math.max(18, highRisks.length * 26)}%">${highRisks.length} 项</div></div></div>
+          <div class="rb-row"><span>中风险</span><div class="rb-track"><div class="rb-fill rb-mid" style="width:${Math.max(22, midRisks.length * 24)}%">${midRisks.length} 项</div></div></div>
+          <div class="rb-row"><span>低风险</span><div class="rb-track"><div class="rb-fill rb-low" style="width:${Math.min(100, Math.max(35, lowRisks.length * 16))}%">${lowRisks.length} 项</div></div></div>
+        </div>
+        <div id="riskDetailBox" class="hidden" style="margin-top:10px;font-size:12px;color:var(--ink-2);line-height:1.75;background:var(--paper-2);padding:10px 12px;border-radius:14px">
+          ${highRisks.map((x) => `<div>🔴 ${esc(x)}</div>`).join("")}
+          ${midRisks.map((x) => `<div>🟠 ${esc(x)}</div>`).join("")}
+          ${lowRisks.map((x) => `<div>🟢 ${esc(x)}</div>`).join("")}
+        </div>
+      </div>
+
+      <div style="margin-top:16px;padding-top:14px;border-top:1px dashed var(--line)">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <b style="font-size:14px;color:var(--ink)">身材趋势预测（${esc(goal)}计划）</b>
+          <span class="muted" style="font-size:11px">按当前方案坚持 8 周预估</span>
+        </div>
+        <div class="forecast-row">
+          ${steps.map((s) => {
+            const barH = Math.round(32 + ((s.w - minW) / spanW) * 34);
+            return `<div class="fc-step ${s.now ? "now" : ""}">
+              <div class="fc-val">${round(s.w, 1)}kg</div>
+              <div class="fc-bar" style="height:${barH}px"></div>
+              <small>${s.lbl}</small>
+            </div>`;
+          }).join("")}
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function openGachaSheet(remainKcal) {
+  const pool = [
+    { emoji: "🥗", name: "香煎鸡胸牛油果沙拉碗", kcal: 420, carbs: 28, protein: 38, fat: 16, desc: "高蛋白优质脂肪，清爽饱腹不犯困" },
+    { emoji: "🍲", name: "番茄龙利鱼豆腐汤 + 杂粮饭", kcal: 460, carbs: 46, protein: 34, fat: 11, desc: "暖胃低脂中式热餐，减脂期友好" },
+    { emoji: "🍱", name: "黑椒牛柳西兰花糙米便当", kcal: 510, carbs: 52, protein: 32, fat: 16, desc: "碳蛋脂黄金配比，补充铁与优质蛋白" },
+    { emoji: "🍤", name: "白灼大虾 + 蒜蓉油麦菜 + 蒸玉米", kcal: 390, carbs: 38, protein: 35, fat: 8, desc: "极简低油高蛋白，适合晚餐轻负担" },
+    { emoji: "🥪", name: "全麦鸡蛋吞拿鱼三明治 + 无糖豆浆", kcal: 430, carbs: 42, protein: 29, fat: 14, desc: "快手 5 分钟搞定，早午餐百搭" },
+    { emoji: "🥣", name: "鲜菇鸡丝荞麦面", kcal: 445, carbs: 54, protein: 28, fat: 9, desc: "低 GI 慢碳主食，平稳餐后血糖" },
+  ];
+  let cur = pool[Math.floor(Math.random() * pool.length)];
+
+  const { close } = openSheet(`
+    <div class="sheet-head">
+      <div><span class="kicker">FOOD GACHAPON · 每日菜单盲盒</span><h3>🎰 食物扭蛋机</h3></div>
+      <button class="sheet-x" id="gcX">×</button>
+    </div>
+    <p class="muted" style="margin:6px 0 8px">当前剩余热量预算约 <b style="color:var(--pine)">${Math.round(remainKcal || 500)} kcal</b>，点击扭一扭随机抽取高饱腹均衡搭配！</p>
+    <div class="gacha-stage">
+      <div class="gacha-ball" id="gcBall">${cur.emoji}</div>
+      <h4 id="gcName" style="margin:0;font-size:17px;color:var(--ink)">${esc(cur.name)}</h4>
+      <div id="gcMeta" class="muted" style="margin-top:4px;font-size:12.5px">${cur.kcal} kcal · 碳水 ${cur.carbs}g · 蛋白 ${cur.protein}g · 脂肪 ${cur.fat}g</div>
+      <div id="gcDesc" style="margin-top:6px;font-size:12px;color:var(--pine)">${esc(cur.desc)}</div>
+    </div>
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      <button class="btn ghost" id="gcSpin" style="flex:1">🎲 再扭一次</button>
+      <button class="btn primary" id="gcLog" style="flex:1.2">一键记入今日</button>
+    </div>
+    <button class="btn sm ghost block" id="gcToFridge" style="margin-top:8px">🧊 想用自己冰箱里的食材？转到「AI 冰箱大厨」→</button>
+  `);
+
+  $("#gcX").onclick = close;
+  $("#gcSpin").onclick = () => {
+    const ball = $("#gcBall");
+    ball.classList.remove("spin");
+    void ball.offsetWidth;
+    ball.classList.add("spin");
+    cur = pool[Math.floor(Math.random() * pool.length)];
+    ball.textContent = cur.emoji;
+    $("#gcName").textContent = cur.name;
+    $("#gcMeta").textContent = `${cur.kcal} kcal · 碳水 ${cur.carbs}g · 蛋白 ${cur.protein}g · 脂肪 ${cur.fat}g`;
+    $("#gcDesc").textContent = cur.desc;
+  };
+  $("#gcLog").onclick = async () => {
+    try {
+      await API.createRecord([{
+        name: cur.name, portion: 1, unit: "份",
+        calories: cur.kcal, carbs: cur.carbs, protein: cur.protein, fat: cur.fat,
+      }], guessMeal());
+      close();
+      toast(`已将「${cur.name}」记入今日饮食！`);
+      refreshHome();
+    } catch (e) { toast(e.message); }
+  };
+  $("#gcToFridge").onclick = () => { close(); openFridgeCookSheet(remainKcal); };
+}
+
+function openCircumferenceSheet() {
+  const h = loadHealth();
+  const c = h.circum || { waist: "", hip: "", chest: "", thigh: "", arm: "" };
+  const { close } = openSheet(`
+    <div class="sheet-head">
+      <div><span class="kicker">BODY MEASUREMENTS · 身材围度档案</span><h3>📏 围度记录与腰臀比</h3></div>
+      <button class="sheet-x" id="cmX">×</button>
+    </div>
+    <p class="muted" style="margin:6px 0 12px">减脂不只看体重秤，记录腰围、臀围等身材围度更能反映体脂变化（自动云端同步）。</p>
+    <div class="form-grid">
+      <label class="field"><span>腰围（cm）</span><input id="cmWaist" type="number" step="0.5" value="${c.waist || ""}" placeholder="如 72" /></label>
+      <label class="field"><span>臀围（cm）</span><input id="cmHip" type="number" step="0.5" value="${c.hip || ""}" placeholder="如 94" /></label>
+      <label class="field"><span>胸围（cm）</span><input id="cmChest" type="number" step="0.5" value="${c.chest || ""}" placeholder="如 88" /></label>
+      <label class="field"><span>大腿围（cm）</span><input id="cmThigh" type="number" step="0.5" value="${c.thigh || ""}" placeholder="如 52" /></label>
+      <label class="field"><span>手臂围（cm）</span><input id="cmArm" type="number" step="0.5" value="${c.arm || ""}" placeholder="如 27" /></label>
+    </div>
+    <div id="cmWhr" class="cmt-body" style="margin-top:8px">输入腰围与臀围后自动计算腰臀比（WHR）参考。</div>
+    <button class="btn primary block" id="cmSave" style="margin-top:14px">保存围度记录</button>
+  `);
+  $("#cmX").onclick = close;
+  const paintWhr = () => {
+    const wa = Number($("#cmWaist").value), hi = Number($("#cmHip").value);
+    if (wa > 30 && hi > 40) {
+      const whr = (wa / hi).toFixed(2);
+      $("#cmWhr").innerHTML = `当前腰臀比（WHR）：<b style="color:var(--pine);font-size:15px">${whr}</b>（常规理想参考：女性 ≤0.85，男性 ≤0.90）`;
+    }
+  };
+  $("#cmWaist").oninput = paintWhr;
+  $("#cmHip").oninput = paintWhr;
+  paintWhr();
+  $("#cmSave").onclick = () => {
+    const hh = loadHealth();
+    hh.circum = {
+      waist: $("#cmWaist").value, hip: $("#cmHip").value,
+      chest: $("#cmChest").value, thigh: $("#cmThigh").value, arm: $("#cmArm").value,
+      updated: todayISO(),
+    };
+    saveHealth(hh, true);
+    close();
+    toast("围度数据已保存并同步");
+  };
+}
+
+function openHabitsSheet(curISO) {
+  const h = loadHealth();
+  const cur = (h.habits && h.habits[curISO]) || {};
+  const list = [
+    { k: "sleep", icon: "🌙", name: "23:30 前入睡不熬夜", desc: "充足睡眠有助于稳定瘦素分泌" },
+    { k: "sugar", icon: "🧋", name: "今日控糖少喝含糖饮料", desc: "减少隐形添加糖摄入" },
+    { k: "veg", icon: "🥦", name: "吃够 300–500g 蔬菜水果", desc: "补充膳食纤维与维生素" },
+    { k: "walk", icon: "🚶", name: "饭后站立或散步 15 分钟", desc: "有助于平稳餐后血糖波动" },
+  ];
+  const { close } = openSheet(`
+    <div class="sheet-head">
+      <div><span class="kicker">DAILY MICRO-HABITS · 每日微习惯</span><h3>✅ 今日健康习惯打卡</h3></div>
+      <button class="sheet-x" id="hbX">×</button>
+    </div>
+    <div style="display:grid;gap:10px;margin:12px 0">
+      ${list.map((it) => `
+        <label class="recipe-gen-card" style="display:flex;align-items:center;gap:12px;cursor:pointer;margin:0">
+          <input type="checkbox" data-hk="${it.k}" ${cur[it.k] ? "checked" : ""} style="width:18px;height:18px;accent-color:var(--pine)" />
+          <span style="font-size:22px">${it.icon}</span>
+          <div><b style="color:var(--ink);font-size:13.5px">${it.name}</b><small style="display:block;color:var(--muted);font-size:11.5px">${it.desc}</small></div>
+        </label>`).join("")}
+    </div>
+    <button class="btn primary block" id="hbSave">保存今日打卡</button>
+  `);
+  $("#hbX").onclick = close;
+  $("#hbSave").onclick = () => {
+    const hh = loadHealth();
+    if (!hh.habits) hh.habits = {};
+    const next = {};
+    $$("[data-hk]").forEach((cb) => { if (cb.checked) next[cb.dataset.hk] = true; });
+    hh.habits[curISO] = next;
+    saveHealth(hh, true);
+    close();
+    toast("今日健康习惯已打卡！");
+    refreshHome();
   };
 }
 

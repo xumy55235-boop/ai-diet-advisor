@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="theme-color" content="#f7f2e6" />
+<meta name="theme-color" content="#e3f7c2" />
 <title>AI 饮食识别与日常健康顾问 · Diet Advisor</title>
 <link rel="stylesheet" href="css/app.css" />
 </head>
@@ -70,13 +70,13 @@
   <section id="auth" class="auth hidden">
     <div class="auth-brand">
       <div class="auth-plate"><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#ic-mascot"/></svg></div>
-      <div class="auth-en">DIET · ADVISOR · AI STUDIO · v0.9</div>
+      <div class="auth-en">DIET · ADVISOR · AI STUDIO · v1.0</div>
       <h1>把每一餐<br/>吃得<em>明白</em>一点</h1>
       <div class="auth-rule"></div>
-      <p>拍一张照片，AI 精准定位菜品、分量与营养结构；<br/>联动多模型引擎，按个人档案生成专属食谱与习惯建议。</p>
+      <p>拍一张照片，AI 精准定位菜品、分量与营养结构；<br/>结合个人身体档案，实时生成专属食谱与健康习惯建议。</p>
       <ul class="brand-points">
-        <li>多模态视觉识别 + 2D 菜品空间 AR 热量标签 + AI 对话微调</li>
-        <li>火山方舟豆包视觉（识图）+ DeepSeek（食谱/点评/咨询）双引擎直连</li>
+        <li>AI 智能视觉识别 + 2D 菜品空间热量标签 + 对话微调</li>
+        <li>视觉识图 + 营养推理双通道协同，响应快速稳定</li>
         <li>全栈 SQL Server 跨端同步；只谈饮食作息，不做诊断、不开药</li>
       </ul>
     </div>
@@ -150,11 +150,14 @@
     </div>
 
     <nav class="tabbar">
-      <a data-view="home" class="active"><svg><use href="#ic-home"/></svg><span>今日</span></a>
+      <a data-view="home" class="active"><svg><use href="#ic-home"/></svg><span>记录</span></a>
+      <a data-view="plan"><svg><use href="#ic-plan"/></svg><span>食谱</span></a>
       <a data-view="report"><svg><use href="#ic-report"/></svg><span>报告</span></a>
-      <button class="tab-scan" id="tabScan"><svg><use href="#ic-scan"/></svg><span>识别</span></button>
-      <a data-view="chat"><svg><use href="#ic-chat"/></svg><span>营养师<i class="tab-sub-badge">辅</i></span></a>
       <a data-view="me"><svg><use href="#ic-me"/></svg><span>我的</span></a>
+      <button class="tab-ai-fab" id="tabScan" title="AI 拍照识别与营养助手">
+        <svg><use href="#ic-scan"/></svg>
+        <span>AI</span>
+      </button>
     </nav>
   </section>
 

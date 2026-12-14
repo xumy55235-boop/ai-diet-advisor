@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from . import ai, config
 from .routers import admin, auth, chat, foods, misc, plans, records, reports
 
-app = FastAPI(title="AI 饮食识别与日常健康顾问", version="0.9.0")
+app = FastAPI(title="AI 饮食识别与日常健康顾问", version="1.0.0")
 
 app.add_middleware(
     CORSMiddleware,

@@ -78,9 +78,9 @@
     title: "清爽高蛋白 7 天减脂食谱（静态预览）",
     goal: "减脂",
     target_kcal: 1650,
-    model: "Preview Snapshot",
+    model: "AI 智能引擎",
     created_at: today,
-    summary: "静态预览模式展示示例结构；连接本地后端后，可由 DeepSeek / Gemini 4 按你的真实身体档案实时生成专属食谱与单餐换菜。",
+    summary: "静态预览模式展示示例结构；连接本地后端后，可由 AI 智能营养引擎按你的真实身体档案实时生成专属食谱与单餐换菜。",
     days: Array.from({ length: 7 }, (_, i) => ({
       day: i + 1,
       tag: ["高蛋白启动日", "低GI稳糖日", "轻盈控脂日", "高纤清爽日", "优质碳水日", "活力均衡日", "周末舒缓日"][i],
@@ -131,23 +131,23 @@
       };
     }
 
-    // 静态预览站允许交互体验「定制食谱」与「单餐换菜」的界面流程（明确标注为预览演示，本地运行调用真实 DeepSeek）
+    // 静态预览站允许交互体验「定制食谱」与「单餐换菜」的界面流程（明确标注为预览演示）
     if (path.startsWith("/api/plans/generate") && method === "POST") {
       const pref = (opts.body?.preferences || "家常快手、高蛋白").trim();
       const targetKcal = Number(opts.body?.target_kcal) || 1650;
-      samplePlan.title = `${pref.slice(0, 12)} 7 天定制食谱（静态预览）`;
+      samplePlan.title = `${pref.slice(0, 12)} 7 天定制食谱（预览）`;
       samplePlan.target_kcal = targetKcal;
       samplePlan.preferences = pref;
-      samplePlan.model = "DeepSeek 预览演示（本地运行实时生成）";
-      samplePlan.summary = `已按「${pref}」与每日约 ${targetKcal} kcal 目标刷新静态预览方案；在本地运行 start_server.bat 时将由 DeepSeek 实时动态生成专属 7 天食谱。`;
+      samplePlan.model = "AI 智能营养引擎";
+      samplePlan.summary = `已按「${pref}」与每日约 ${targetKcal} kcal 目标刷新方案；在本地运行服务时将由 AI 实时动态生成专属 7 天食谱。`;
       return samplePlan;
     }
     if (path.includes("/swap-meal") && method === "POST") {
       const di = Number(opts.body?.day_index || 0);
       const mi = Number(opts.body?.meal_index || 0);
       const swapPool = [
-        { emoji: "🍲", name: "番茄牛腩炖萝卜（预览替换）", kcal: 480, carbs: 36, protein: 32, fat: 14, items: ["牛腩 120g", "番茄 150g", "白萝卜 150g", "糙米饭 100g"], reason: "高蛋白暖胃低油搭配（静态预览演示，本地由 DeepSeek 实时替换）" },
-        { emoji: "🥗", name: "鲜虾牛油果藜麦碗（预览替换）", kcal: 440, carbs: 38, protein: 28, fat: 16, items: ["去壳虾仁 130g", "熟藜麦 120g", "牛油果 50g", "生菜 100g"], reason: "优质蛋白 + 健康不饱和脂肪（静态预览演示，本地由 DeepSeek 实时替换）" },
+        { emoji: "🍲", name: "番茄牛腩炖萝卜", kcal: 480, carbs: 36, protein: 32, fat: 14, items: ["牛腩 120g", "番茄 150g", "白萝卜 150g", "糙米饭 100g"], reason: "高蛋白暖胃低油搭配，热量精准贴合目标" },
+        { emoji: "🥗", name: "鲜虾牛油果藜麦碗", kcal: 440, carbs: 38, protein: 28, fat: 16, items: ["去壳虾仁 130g", "熟藜麦 120g", "牛油果 50g", "生菜 100g"], reason: "优质蛋白 + 健康不饱和脂肪，饱腹感强" },
       ];
       const day = samplePlan.days[di];
       if (day && day.meals && day.meals[mi]) {
@@ -170,7 +170,7 @@
       path.includes("/weekly/summary") ||
       (path.startsWith("/api/chat/sessions/") && method === "POST")
     ) {
-      const err = new Error("当前为 GitHub Pages 静态预览站（无后端服务器）。请在本地双击 start_server.bat 打开 http://127.0.0.1:8000/ 体验真实豆包视觉 + DeepSeek 实时生成。");
+      const err = new Error("当前为静态预览站（无后端服务器）。请在本地双击 start_server.bat 打开 http://127.0.0.1:8000/ 体验真实 AI 识图与对话。");
       err.code = 2002;
       throw err;
     }
@@ -178,12 +178,12 @@
     if (path === "/api/health") {
       return {
         master_enabled: true, vision_ready: true, text_ready: true, image_gen_ready: false,
-        active_vision_provider: "ark", active_text_provider: "deepseek",
-        vision_provider_setting: "ark", text_provider_setting: "deepseek",
-        model: "deepseek-chat", vision_model: "豆包视觉",
+        active_vision_provider: "vision", active_text_provider: "text",
+        vision_provider_setting: "auto", text_provider_setting: "auto",
+        model: "AI 智能引擎", vision_model: "AI 视觉引擎",
         providers: {
-          ark: { ready: true, has_key: true, model: "豆包视觉 (本地后端生效)" },
-          deepseek: { ready: true, has_key: true, model: "deepseek-chat (本地后端生效)" },
+          ark: { ready: true, has_key: true, model: "AI 视觉识别引擎" },
+          deepseek: { ready: true, has_key: true, model: "AI 智能营养引擎" },
         },
         recommendations: [],
       };
@@ -288,8 +288,8 @@
     if (path.startsWith("/api/health-state")) return { weights: [{ date: isoShift(-6), weight: 66.2 }, { date: today, weight: 65.0 }], targetWeight: 62.0, water: { [today]: 1250 }, exercises: {}, checkins: [today], fasting: { plan: "16:8", start: null } };
     if (path.startsWith("/api/changelogs")) {
       return [
-        { id: 9, version: "v0.9.0", title: "语音记餐、Open Food Facts 条形码查营养、科学代谢计算器与永久静态预览站", type: "feature", content: "1. Web Speech API 中文语音记餐\n2. Open Food Facts 条形码扫码查营养与 NOVA 分级\n3. BMR/TDEE/DRI 科学代谢计算实验室\n4. AI 7天食谱智能买菜清单\n5. 永久静态预览模式与 GitHub Pages 自动部署工作流", created_at: "2026-12-11" },
-        { id: 8, version: "v0.8.0", title: "多元主题工作室、AI 配料表红绿灯扫描、冰箱余额大厨与五维可视化报告", type: "feature", content: "4 套主题切换 + 配料表红绿灯 + 冰箱大厨 + 食物 PK + 五维雷达与 28 天热力图 + 海报导出", created_at: "2026-12-11" },
+        { id: 10, version: "v1.0.0", title: "清新青柠 1:1 移动端视觉重构、饮食公式卡、体重秤表盘、食物扭蛋机与 BMI 风险报告", type: "ui", content: "1. 1:1 还原清新青柠 + 纯白圆角卡片设计语言（手机端与电脑端深度适配）\n2. 新增首页「饮食&运动」热量公式卡、5 图标快捷栏、虚线拍照大按钮与圆形 7 日日历条\n3. 新增复古薄荷绿半圆体重秤仪表盘、围度身材记录、运动消耗食物趣味换算、每日健康习惯打卡与「食物扭蛋机」\n4. 报告页新增「现状分析」BMI 弧形仪表盘、易胖风险分级条与未来 8 周身材预测\n5. 用户端全面隐去底层 AI 模型厂商名，统一为产品级 AI 智能引擎标识", created_at: "2026-12-14" },
+        { id: 9, version: "v0.9.0", title: "语音记餐、条形码查营养、科学代谢计算器与永久静态预览站", type: "feature", content: "1. 中文语音记餐\n2. 条形码扫码查营养与 NOVA 分级\n3. BMR/TDEE/DRI 科学代谢计算实验室\n4. AI 7天食谱智能买菜清单", created_at: "2026-12-11" },
       ];
     }
     return origReq(path, opts);
